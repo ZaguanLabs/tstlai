@@ -66,11 +66,7 @@ export class OpenAIProvider extends BaseAIProvider {
     system,
     input,
   }: TranslationPrompt): OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming {
-    const {
-      temperature = 0.1,
-      maxCompletionTokens,
-      reasoningEffort = 'none',
-    } = this.generationOptions;
+    const { temperature = 0.1, maxCompletionTokens, reasoningEffort } = this.generationOptions;
     return {
       model: this.model,
       messages: [
@@ -80,7 +76,8 @@ export class OpenAIProvider extends BaseAIProvider {
       ...(this.structuredOutput ? { response_format: { type: 'json_object' as const } } : {}),
       ...(temperature !== null ? { temperature } : {}),
       ...(maxCompletionTokens !== undefined ? { max_completion_tokens: maxCompletionTokens } : {}),
-      ...(reasoningEffort !== null ? { reasoning_effort: reasoningEffort } : {}),
+      // Some models require reasoning and reject an explicit 'none'.
+      ...(reasoningEffort != null ? { reasoning_effort: reasoningEffort } : {}),
     };
   }
 

@@ -78,7 +78,7 @@ export interface AIProviderConfig {
   temperature?: number | null;
   /** Positive output token budget. Messages defaults to 8192. */
   maxCompletionTokens?: number;
-  /** Chat Completions defaults to 'none'. Other APIs use the model default when omitted. */
+  /** Omit or set null to use the model default. 'none' explicitly disables reasoning where supported. */
   reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | null;
 }
 

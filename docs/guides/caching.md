@@ -73,8 +73,10 @@ Example for "Hello" (SHA-256 hash `185f...`):
 
 The configuration hash covers the source locale, API, model, gateway base URL,
 header overrides, output format settings, translation context, glossary, style,
-excluded terms, temperature, and reasoning effort. Existing Chat Completions
-keys remain valid with their default settings. Per-string context hints also
+excluded terms, temperature, and reasoning effort. Chat Completions uses the
+same key for omitted reasoning effort and `reasoningEffort: null`. To reuse the
+1.5.0 default keys, explicitly set `reasoningEffort: 'none'` only on models that
+allow disabling reasoning. Per-string context hints also
 participate in the content hash used by `translateText()`. Surrounding
 whitespace is restored separately when rendering.
 

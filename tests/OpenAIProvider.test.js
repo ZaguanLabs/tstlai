@@ -86,12 +86,48 @@ test.each([false, true])('preserves model and requests JSON output (stream=%s)',
   expect(requests[0].payload).toMatchObject({
     model: 'google/gemini-3.8-flash',
     temperature: 0.1,
-    reasoning_effort: 'none',
     response_format: { type: 'json_object' },
   });
+  expect(requests[0].payload).not.toHaveProperty('reasoning_effort');
   expect(requests[0].payload).not.toHaveProperty('max_tokens');
   expect(requests[0].payload).not.toHaveProperty('max_completion_tokens');
   expect(requests[0].payload).not.toHaveProperty('tools');
+});
+
+describe.each(['openrouter/minimax/minimax-m4', 'openrouter/meta/muse-ember-1.1:free'])(
+  'mandatory reasoning for %s',
+  (model) => {
+    test.each([false, true])(
+      'uses the provider default on the first request (stream=%s)',
+      async (stream) => {
+        const success = completionResponse('{"translations":["Hei"]}');
+        respond = (res, body) => {
+          if (body.reasoning_effort === 'none') {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                error: {
+                  message: 'Reasoning is mandatory for this endpoint and cannot be disabled.',
+                },
+              }),
+            );
+            return;
+          }
+          success(res, body);
+        };
+        await expect(translate(provider({ model }), stream)).resolves.toEqual(['Hei']);
+        expect(requests).toHaveLength(1);
+        expect(requests[0].payload.model).toBe(model);
+        expect(requests[0].payload).not.toHaveProperty('reasoning_effort');
+        expect(requests[0].payload).not.toHaveProperty('reasoning');
+      },
+    );
+  },
+);
+
+test.each([false, true])('honors explicit reasoning disablement (stream=%s)', async (stream) => {
+  await translate(provider({ reasoningEffort: 'none' }), stream);
+  expect(requests[0].payload.reasoning_effort).toBe('none');
 });
 
 test.each([false, true])('forwards optional generation settings (stream=%s)', async (stream) => {

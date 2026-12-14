@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.5.1] - 2026-12-14
+
+### Fixed
+
+- Chat Completions now omits `reasoning_effort` by default in batch and streaming requests. This fixes HTTP 400 errors on models that require reasoning, including MiniMax M4 and Muse Ember 1.1 on OpenRouter.
+
+### Upgrade notes
+
+Model defaults can affect latency and token usage. On models that allow disabling reasoning, set `provider.reasoningEffort` to `'none'` to retain the previous behavior and cache keys. Omitting the option now shares cache entries with `reasoningEffort: null`.
+
 ## [1.5.0] - 2026-12-14
 
 ### Added

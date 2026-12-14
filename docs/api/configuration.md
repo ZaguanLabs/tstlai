@@ -84,16 +84,23 @@ Messages requires both an API key and a model ID, supplied explicitly or via
 `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. It uses `ANTHROPIC_BASE_URL` for
 a custom endpoint. Explicit settings take precedence.
 
-| Field                 | Behavior                                                                                                                                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apiKey`, `model`     | Use the key and exact model ID issued by the selected provider.                                                                                                                                                                       |
-| `baseUrl`             | For OpenAI, include the API prefix, typically `https://api.openai.com/v1`. For Messages use `https://api.anthropic.com` or a gateway base with an optional trailing `/v1`.                                                            |
-| `headers`             | Server-side SDK header overrides. A value of `null` removes the corresponding default.                                                                                                                                                |
-| `timeout`             | SDK request timeout in milliseconds. Defaults to 120000.                                                                                                                                                                              |
-| `maxCompletionTokens` | Positive integer for the output token budget. Defaults to 8192 for Messages. Omitted by default for both OpenAI APIs.                                                                                                                 |
-| `structuredOutput`    | Defaults to `true`. Set `false` to omit the API's JSON format option and rely on the translation prompt. Output validation still runs.                                                                                                |
-| `temperature`         | Chat Completions defaults to 0.1. Responses omits it unless set. Use `null` to omit. Messages rejects numeric temperatures.                                                                                                           |
-| `reasoningEffort`     | Chat Completions defaults to `'none'`. Responses and Messages use the model default. Use `null` to omit. Messages accepts `low`, `medium`, `high` and `xhigh`. OpenAI also accepts `none` and `minimal` where supported by the model. |
+| Field                 | Behavior                                                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`, `model`     | Use the key and exact model ID issued by the selected provider.                                                                                                            |
+| `baseUrl`             | For OpenAI, include the API prefix, typically `https://api.openai.com/v1`. For Messages use `https://api.anthropic.com` or a gateway base with an optional trailing `/v1`. |
+| `headers`             | Server-side SDK header overrides. A value of `null` removes the corresponding default.                                                                                     |
+| `timeout`             | SDK request timeout in milliseconds. Defaults to 120000.                                                                                                                   |
+| `maxCompletionTokens` | Positive integer for the output token budget. Defaults to 8192 for Messages. Omitted by default for both OpenAI APIs.                                                      |
+| `structuredOutput`    | Defaults to `true`. Set `false` to omit the API's JSON format option and rely on the translation prompt. Output validation still runs.                                     |
+| `temperature`         | Chat Completions defaults to 0.1. Responses omits it unless set. Use `null` to omit. Messages rejects numeric temperatures.                                                |
+| `reasoningEffort`     | Omit or set `null` to use the model default. Messages accepts `low`, `medium`, `high` and `xhigh`. OpenAI also accepts `none` and `minimal` where supported by the model.  |
+
+Some endpoints require reasoning and reject `reasoningEffort: 'none'` with HTTP 400.
+Leave the setting unset when switching between providers. To limit latency and token
+usage, select a supported effort such as `reasoningEffort: 'low'`. Check the
+[model's supported efforts](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens)
+when using OpenRouter. On tstlai 1.5.0, use `reasoningEffort: null` to opt out
+of the old Chat Completions default.
 
 Chat Completions requests JSON with `response_format`. Responses uses
 `instructions`, `input`, `text.format` and `store: false`. Messages provides a

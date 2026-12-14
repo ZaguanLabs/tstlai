@@ -372,7 +372,7 @@ test('Responses accepts completed output without deltas and rejects conflicting 
   await expect(stream()).rejects.toThrow('differs');
 });
 
-test('cache identity separates protocols while preserving the original Chat Completions namespace', async () => {
+test('cache identity separates protocols and explicit reasoning from model defaults', async () => {
   const values = new Map();
   const cache = {
     get: async (key) => values.get(key) ?? null,
@@ -385,6 +385,16 @@ test('cache identity separates protocols while preserving the original Chat Comp
       'a',
     ),
   ).toBe('Chat');
+  expect(
+    await translator({ type: 'openai', reasoningEffort: null }, { cache }).getCachedTranslation(
+      'a',
+    ),
+  ).toBe('Chat');
+  expect(
+    await translator({ type: 'openai', reasoningEffort: 'none' }, { cache }).getCachedTranslation(
+      'a',
+    ),
+  ).toBeNull();
   const r = translator(responses, { cache });
   expect(await r.getCachedTranslation('a')).toBeNull();
   await r.cacheTranslation('a', 'Responses');

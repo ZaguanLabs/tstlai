@@ -110,7 +110,7 @@ export class Tstlai {
               providerConfig?.baseUrl ||
               (messages ? process.env.ANTHROPIC_BASE_URL : process.env.OPENAI_BASE_URL) ||
               '',
-            // Keep existing Chat Completions keys, including explicit selection.
+            // Selecting Chat Completions explicitly is equivalent to omitting api.
             ...(!chat ? { api } : {}),
             ...(providerConfig?.structuredOutput === false ? { structuredOutput: false } : {}),
             ...(providerConfig?.headers
@@ -128,10 +128,13 @@ export class Tstlai {
             exclusions: [...this.excludedTerms].sort(),
             temperature:
               providerConfig?.temperature === undefined && chat ? 0.1 : providerConfig?.temperature,
-            reasoningEffort:
-              providerConfig?.reasoningEffort === undefined && chat
-                ? 'none'
-                : providerConfig?.reasoningEffort,
+            // Chat uses the same key as 1.5.0's explicit null for model defaults.
+            // Preserve the existing namespace for custom provider instances.
+            reasoningEffort: !providerConfig
+              ? 'none'
+              : chat
+                ? (providerConfig.reasoningEffort ?? null)
+                : providerConfig.reasoningEffort,
           }),
         )
         .digest('hex');
