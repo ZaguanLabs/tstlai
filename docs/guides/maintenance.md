@@ -64,10 +64,29 @@ the tag is exactly `v` plus the package version, validates the package, audits
 runtime dependencies, and publishes with provenance. Update both `package.json`
 and `package-lock.json` before creating a new version tag.
 
+### Stage an existing release for approval
+
+If direct publication failed, check `npm view tstlai versions --json` first.
+For an unpublished version, run **Publish to NPM** manually from `main`
+and enter the GitHub release tag. For example, to stage version 1.4.0, run
+
+```sh
+gh workflow run release.yml --ref main -f tag=v1.4.0
+```
+
+The manual run checks out the published tag, repeats validation, and runs
+`npm stage publish` with provenance. It leaves the public version unchanged
+until a maintainer opens **Staged Packages** in their npm account settings,
+checks the version, tag and SHA-1 against the workflow log, and selects
+**Approve** with 2FA. See [npm's staging guide](https://docs.npmjs.com/staged-publishing/).
+Rerunning the original release event will retry direct publication.
+
+### Authentication
+
 The workflow supports npm trusted publishing and retains the existing `NPM_TOKEN`
 secret as a fallback. npm tries OIDC first and can fall back to traditional token
-authentication. The npm account's trust relationship is separate from repository
-configuration; it has not been changed by this code update.
+authentication. Staging works with the default trusted publisher permissions.
+Direct releases require **Allow npm publish** for the trusted publisher.
 
 To enable trusted publishing for this package in npm's package settings, select
 GitHub Actions and register:

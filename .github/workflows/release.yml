@@ -3,17 +3,23 @@ name: Publish to NPM
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub release tag to stage for npm approval (e.g. v1.4.0)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: npm-release-${{ github.event.release.tag_name }}
+  group: npm-release-${{ github.event.release.tag_name || inputs.tag }}
   cancel-in-progress: false
 
 jobs:
   publish:
-    name: Validate and publish
+    name: Validate and ${{ github.event_name == 'workflow_dispatch' && 'stage' || 'publish' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -21,9 +27,19 @@ jobs:
       id-token: write
     env:
       HUSKY: '0'
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
     steps:
+      - name: Require a published GitHub release for staging
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isDraft --jq 'select(.isDraft == false) | .tagName')
+          [[ -n "$tag" && "$tag" == "$RELEASE_TAG" ]]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.tag) || '' }}
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
@@ -31,15 +47,19 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
       - name: Verify release version
-        env:
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: node -e 'require("node:assert/strict").equal(process.env.RELEASE_TAG, "v" + require("./package.json").version)'
       - name: Ensure trusted publishing support
         run: npm install --global npm@11
       - run: npm ci
       - run: npm run validate
       - run: npm audit --omit=dev --audit-level=high
+      - name: Stage with provenance for maintainer approval
+        if: github.event_name == 'workflow_dispatch'
+        run: npm stage publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: Publish with provenance
+        if: github.event_name == 'release'
         run: npm publish --provenance --access public
         env:
           # OIDC is used when npm trusts this workflow; retain the existing token fallback.
