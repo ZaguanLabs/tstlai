@@ -2,6 +2,11 @@
 
 ## Validation
 
+Use Node 20.19+, 22.13+ or 24+ for development. The npm package retains
+its Node 20 runtime target. Dependencies of node-html-parser 9 declare
+Node 20.19+ and can cause installation failures with strict engine checks
+on earlier Node 20 releases.
+
 Run `npm ci` and `npm run validate` before releasing. Validation includes type
 checking, lint (including React hook rules), regression tests, a build, and an
 isolated consumer check of the actual npm tarball.
@@ -13,14 +18,20 @@ and checks the client exports and legacy import paths. Temporary consumers are
 removed after the check. These installation checks require registry access.
 
 CI runs on pushes to `main` and pull requests, with Node 20, 22, and 24 crossed
-with React 18.3.1 and 19.3.0. Node 20 remains in the compatibility matrix because
+with React 18.3.1 and 19.3.1. Node 20 remains in the compatibility matrix because
 it is the existing runtime minimum; use a maintained LTS release for deployments.
 The publishing job uses Node 24. See the [Node release schedule](https://nodejs.org/en/about/previous-releases).
 
-Dependency updates stay within the tested major versions unless a separate
-migration is needed. This refresh resolves all findings reported by `npm audit`
-at implementation time. CI checks production dependencies for high/critical
-findings, and Dependabot opens grouped dependency and Actions update PRs.
+Run `npm audit` to review the dependency tree. CI checks production dependencies
+for high and critical findings. Dependabot opens grouped dependency and Actions
+update PRs.
+
+### Dependency compatibility
+
+- OpenAI 6, jsdom 29 and lint-staged 16 keep the Node 20 CI job working. Newer major releases require Node 22 or later.
+- TypeScript 6 matches the peer ranges of ts-jest and typescript-eslint. Compilation uses Node16 module resolution and still emits CommonJS.
+- The React lint configuration targets the oldest supported React API. The browser test environment loads jsdom through Node so its ES module dependencies work across Jest's supported runtimes.
+- npm overrides select glob 14 and minimatch 11 in the Jest and test-exclude dependency trees. Revisit these when their upstream ranges include patched versions. Check test discovery and coverage with `npm test -- --runInBand --coverage` when changing them.
 
 ## Package entry points
 
@@ -30,6 +41,7 @@ findings, and Dependabot opens grouped dependency and Actions update PRs.
 | `tstlai/core`                                                      | Core API with no React references                                                                                |
 | `tstlai/server`                                                    | Core API and server adapters, including Next route handlers; no React references                                 |
 | `tstlai/express`, `tstlai/fastify`, `tstlai/astro`, `tstlai/remix` | Individual server adapters                                                                                       |
+| `tstlai/browser`                                                   | Framework-free `translatePage` with a standalone ES module in `dist/browser.mjs`                                 |
 | `tstlai/client`                                                    | React providers, hooks, and `AutoTranslate`; preserves the `use client` directive                                |
 | `tstlai/next`, `tstlai/integrations`                               | Existing mixed server/client entry points retained for compatibility; require React                              |
 | `tstlai/integrations/next-intl`                                    | Server message adapters                                                                                          |
@@ -40,6 +52,10 @@ CommonJS output remains supported by `require()` and native ESM `import`.
 For bundlers, prefer explicit server and client entry points so optional React
 code is outside the server dependency graph. No application API migration is
 required for the existing working imports.
+
+Run `npm run build` to create the CommonJS files, declarations, and standalone
+browser module. The TypeScript watcher covers the CommonJS files and declarations.
+Use `npm run build:browser` to refresh the ES module separately.
 
 ## Publishing
 

@@ -36,8 +36,9 @@ The result: your app supports any language without changing your development wor
 npm install tstlai
 ```
 
-Use Node 20 or newer; maintained Node LTS versions are recommended. React is
-optional for server usage. For explicit entry points:
+Use a maintained Node LTS release. On Node 20, use 20.19 or newer for
+compatibility with strict dependency checks. React is optional for server and
+plain browser usage. Choose an entry point for your environment.
 
 ```typescript
 import { Tstlai, createNextRouteHandler } from 'tstlai/server';
@@ -67,12 +68,32 @@ const result = await translator.process('<h1>Hello</h1>');
 console.log(result.html); // <h1>Hola</h1>
 ```
 
+## See translations stream into a page
+
+From a checkout, run `npm ci` and `npm run demo`. Open the printed local URL
+to watch a field note translate one string at a time. The demo uses a local
+sample provider by default and needs no API key.
+
+For your own page, mount `createStreamingRouteHandler(translator)` from
+`tstlai/server` at `POST /api/tstlai/stream`. Then run this in the browser.
+
+```typescript
+import { translatePage } from 'tstlai/browser';
+
+await translatePage({ root: document.querySelector('main')!, targetLang: 'nb' });
+```
+
+In React, use `<AutoTranslate stream targetLang="nb" />` from `tstlai/client`.
+The [streaming guide](docs/guides/browser-streaming.md) covers plain HTML,
+the server route, cancellation, progress, and live provider setup.
+
 ## Documentation
 
 | Guide                                                        | Description                                |
 | :----------------------------------------------------------- | :----------------------------------------- |
 | **[Quick Start](docs/getting-started/quick-start.md)**       | 5 minutes to a translated app              |
 | **[Configuration](docs/api/configuration.md)**               | All options, env vars, caching             |
+| **[Browser streaming](docs/guides/browser-streaming.md)**    | Plain HTML, React, and a local demo        |
 | **[Next.js Integration](docs/guides/nextjs-integration.md)** | Auto-translate, SSR, `next-intl` migration |
 | **[CLI Generate](docs/guides/cli-generate.md)**              | Static file generation for CI/CD           |
 | **[Frameworks](docs/guides/frameworks.md)**                  | Express, Fastify, Astro, Remix             |

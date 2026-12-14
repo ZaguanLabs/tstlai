@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 230" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#98cff2"/><stop offset="1" stop-color="#fff5ce"/>
+    </linearGradient>
+    <linearGradient id="water" x2="0" y2="1">
+      <stop stop-color="#83cbe0"/><stop offset="1" stop-color="#3386b4"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-7 24 4-2-9 22 6-2-11 24 12-4-16 29 18-4v12h6V87l18 3L6 63l12 3L6 41l7 3-10-22 5 3Z"/>
+    <g id="stand">
+      <use href="#pine" transform="translate(0 26) scale(.8)"/>
+      <use href="#pine" transform="translate(24 44) scale(.62)"/>
+      <use href="#pine" transform="translate(44 0) scale(1.05)"/>
+      <use href="#pine" transform="translate(76 18) scale(.88)"/>
+      <use href="#pine" transform="translate(100 32) scale(.75)"/>
+    </g>
+    <path id="bird" d="M0 0q7 0 10 5 4-6 10-7" stroke="#1b4e6a" stroke-width="2.1" stroke-linecap="round"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1200v155H0z"/>
+  <circle fill="#fff2b5" cx="510" cy="85" r="52"/>
+  <path fill="#fff" opacity=".58" d="M120 32h200l-62 4H108zm490 18 115-4 86 5zm-203 9 88-2 57 4H393zM760 23l98-4 98 3z"/>
+  <path fill="#92bdd4" d="m0 65 130-34 74 40 104-20 100 32 68 19 96-12 75-23 27 3 107-44 36 6 90 44 179-66 114 60v87H0z"/>
+  <path fill="#f1faf9" opacity=".9" d="m703 58 78-32 36 6 53 26-59-17-16 2-17-7-10 9-11-3zM263 60l45-9 77 25-71-14-14 3-9-5z"/>
+  <path fill="#639bbe" d="M0 10 90 39l50 6 75 35 81 4 45 16 132 32 128-27 56-23 97 20 88-49 90 26 124-40 144 36v75H0z"/>
+  <path fill="#4079a1" d="m0 50 128 8 130 43 48 4 83 21 55 15H0zm503 90 119-16 48-15 80-9 70-18 83 17 96-40 201-39v127Z"/>
+  <path fill="#265d83" d="M0 23q87 12 146 63l97 22 27 13 56 3 62 17H0zm1200 115H630l91-15 34-1 48-18 94-7 71-34 232-44z"/>
+  <path fill="url(#water)" d="M0 138h1200v92H0z"/>
+  <path fill="#daeff0" opacity=".72" d="M0 138h1200l-863 5zm455 21 257-2-113 4zM162 194l282-3-220 6zM0 213l276-3-105 5H0z"/>
+  <path stroke="#fff1ba" stroke-width="3" stroke-linecap="round" d="M468 141h99m-83 5h53m-81 6h46m17 0h41m-61 7h31m-64 6h79m-89 7h38m21 0h53m-66 9h52m-86 7h59m-94 13h68m28 0h37m-73 15h64"/>
+  <use href="#bird" x="378" y="46"/><use href="#bird" x="411" y="32"/><use href="#bird" x="401" y="66"/>
+  <path fill="#1d5377" d="m0 92 65 6 39 21 42 5 52 24H0z"/>
+  <use href="#stand" fill="#1c5269" transform="translate(45 51) scale(.88)"/>
+  <use href="#stand" fill="#123e52" transform="translate(-60 13) scale(1.42)"/>
+  <path fill="#144159" d="m0 116 69 14 56 17 23 1 36 12H0z"/>
+  <path fill="#25638a" d="M0 161h184l-116 8 78 3-146 9zm694 15 506-13v67h-170l-77-10 83-6-199-9 115-6-176-4 53-7z"/>
+  <path fill="#d4ecf1" d="m167 169 169-2 17 3zm176 7 70-1-37 3z"/>
+  <path fill="#fcf6dc" d="m350 117-1 43-34-1zm5 13 17 30h-17z"/>
+  <path fill="#163a55" d="m311 162 65 1-10 6h-46z"/>
+  <path fill="#1a5864" d="M1200 29 1052 73l-68 44-81 14-99 30h396z"/>
+  <use href="#stand" fill="#216166" transform="translate(926 15) scale(1.4)"/>
+  <use href="#stand" fill="#216166" transform="translate(1031 -20) scale(1.6)"/>
+  <use href="#stand" fill="#124657" transform="translate(753 76) scale(.81)"/>
+  <use href="#stand" fill="#0c4050" transform="translate(955 39) scale(1.25)"/>
+  <path fill="#d85537" d="M824 114l35-24 34 21v49h-69z"/>
+  <path fill="#ab3933" d="M893 110h65v50h-65z"/>
+  <path fill="#99312e" d="M917 77h11v24h-11z"/>
+  <path fill="#193c51" d="m857 83 74 2 37 31-73 1z"/>
+  <path stroke="#fff6d8" stroke-width="5" d="m814 119 44-34 43 33m-75-7v47m65-47v47"/>
+  <path fill="#163c52" stroke="#fff3d4" stroke-width="4" d="M850 125h16v33h-16zm57 0h13v15h-13zm24 0h13v15h-13z"/>
+  <path fill="#ffdfa1" d="M853 102h10v10h-10z"/>
+  <path fill="#769442" d="m747 160 66-11 89 9 73-25 225-20v60l-472-5z"/>
+  <path fill="#174c53" d="m684 177 84-20 37 2 46 8 115-14 102-52 132-4v92z"/>
+  <use href="#stand" fill="#10394b" transform="translate(1020 -13) scale(1.95)"/>
+  <path fill="#102f46" d="m885 183 100-23 39 3 55-32 121 8v62z"/>
+  <path stroke="#87c7d7" stroke-width="2.5" stroke-linecap="round" d="M624 188h117m-58 16h90m-467 5h71m-305-6h65m468-39h64m151 57h113m-79-27h41"/>
+</svg>

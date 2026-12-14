@@ -17,20 +17,35 @@ interface TranslationRequest extends ClientRequestLimits {
 async function* readEvents(response: Response, signal: AbortSignal): AsyncGenerator<string> {
   const reader = response.body?.getReader();
   if (!reader) throw new Error('Translation response has no body');
+  // A custom fetch implementation may leave read() pending after the request is aborted.
+  const cancel = () => {
+    void reader.cancel().catch(() => {});
+  };
+  signal.addEventListener('abort', cancel, { once: true });
   const decoder = new TextDecoder();
   let buffer = '';
   let event: string[] = [];
+  let afterCR = false;
   try {
     while (true) {
       signal.throwIfAborted();
       const { done, value } = await reader.read();
       signal.throwIfAborted();
-      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
-      // Normalize CRLF only after the LF arrives; preserve a split CR/LF pair.
-      let newline: number;
-      while ((newline = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, newline).replace(/\r$/, '');
-        buffer = buffer.slice(newline + 1);
+      const chunk = done ? decoder.decode() : decoder.decode(value, { stream: true });
+      // SSE allows CR, LF and CRLF. A CRLF pair can straddle two network reads.
+      let start = 0;
+      for (let i = 0; i < chunk.length; i++) {
+        const char = chunk[i];
+        if (afterCR && char === '\n') {
+          afterCR = false;
+          start = i + 1;
+          continue;
+        }
+        afterCR = char === '\r';
+        if (!afterCR && char !== '\n') continue;
+        const line = buffer + chunk.slice(start, i);
+        buffer = '';
+        start = i + 1;
         if (!line) {
           if (event.length) yield event.join('\n');
           event = [];
@@ -38,11 +53,13 @@ async function* readEvents(response: Response, signal: AbortSignal): AsyncGenera
           event.push(line.slice(5).replace(/^ /, ''));
         }
       }
+      buffer += chunk.slice(start);
       if (done) break;
     }
     // Require a terminated event; callers also require [DONE] and a complete index set.
   } finally {
-    await reader.cancel().catch(() => {});
+    signal.removeEventListener('abort', cancel);
+    cancel();
     reader.releaseLock();
   }
 }
@@ -104,9 +121,10 @@ export async function requestTranslations({
       seen.add(index);
       onTranslation(items[index].index, translation);
     };
-    if (response.headers.get('content-type')?.includes('text/event-stream')) {
+    if (response.headers.get('content-type')?.toLowerCase().includes('text/event-stream')) {
       let complete = false;
       for await (const event of readEvents(response, signal)) {
+        signal.throwIfAborted();
         if (event === '[DONE]') {
           complete = true;
           break;
@@ -132,6 +150,7 @@ export async function requestTranslations({
         if (!failed.has(index)) emit(index, text);
       });
       if (data.error || failed.size) throw new Error('Translation failed');
+      signal.throwIfAborted();
     }
   }
 }

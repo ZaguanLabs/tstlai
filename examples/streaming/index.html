@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Live translation · tstlai</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        font-family: system-ui, sans-serif;
+        color: #112d48;
+        background: #f2f6fb;
+        --blue: #1857d6;
+        --line: #dce5ef;
+        --muted: #526882;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid var(--line);
+      }
+      nav,
+      main {
+        width: min(1080px, 91%);
+        margin: auto;
+      }
+      nav,
+      .title,
+      .languages,
+      footer,
+      a,
+      .brand {
+        display: flex;
+        align-items: center;
+      }
+      nav,
+      .title,
+      footer {
+        justify-content: space-between;
+        gap: 1rem;
+      }
+      nav {
+        height: 72px;
+        font-size: 0.9rem;
+      }
+      .brand {
+        font-size: 1.6rem;
+        font-weight: 750;
+        letter-spacing: -0.06em;
+        gap: 0.45rem;
+      }
+      .brand svg {
+        width: 34px;
+        color: var(--blue);
+      }
+      .brand span {
+        color: var(--muted);
+        font-size: 0.86rem;
+        font-weight: 500;
+        letter-spacing: normal;
+        margin-left: 0.7rem;
+        padding-left: 1.1rem;
+        border-left: 1px solid var(--line);
+      }
+      a {
+        gap: 0.5em;
+        color: var(--muted);
+        font-weight: 550;
+        text-decoration: none;
+      }
+      a:hover {
+        color: var(--blue);
+        text-decoration: underline;
+      }
+      .title {
+        margin: clamp(24px, 4vw, 46px) 0 24px;
+      }
+      h1 {
+        font-size: clamp(1.65rem, 3.5vw, 2.45rem);
+        letter-spacing: -0.045em;
+        line-height: 1.1;
+      }
+      button,
+      select {
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button {
+        min-width: 154px;
+        padding: 13px 18px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--blue);
+        color: white;
+        font-size: 0.9rem;
+        box-shadow: 0 2px 3px #122e5d1a;
+      }
+      button::before {
+        content: '↻';
+        display: inline-block;
+        font: 1.35rem/0.8 system-ui;
+        margin-right: 0.55rem;
+        vertical-align: -0.07em;
+      }
+      button[data-running='true']::before {
+        content: '';
+        width: 10px;
+        height: 10px;
+        background: white;
+        vertical-align: 0.02em;
+        border-radius: 2px;
+      }
+      button:hover {
+        background: #123fa9;
+      }
+      :focus-visible {
+        outline: 3px solid #ec8e11;
+        outline-offset: 3px;
+      }
+      article {
+        background: white;
+        border-radius: 18px;
+        overflow: hidden;
+        box-shadow:
+          0 5px 22px #2745660a,
+          0 0 0 1px #132f4d0d;
+      }
+      img {
+        display: block;
+        width: 100%;
+        height: clamp(146px, 17vw, 202px);
+        object-fit: cover;
+        object-position: 70% center;
+      }
+      .pages {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      section {
+        padding: 0 clamp(22px, 3.3vw, 42px) 34px;
+      }
+      section + section {
+        border-left: 1px solid var(--line);
+      }
+      .languages {
+        height: 72px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 24px;
+        font-size: 0.94rem;
+        font-weight: 600;
+        gap: 1rem;
+        justify-content: space-between;
+      }
+      .languages span {
+        font-size: 0.8rem;
+        color: var(--muted);
+        font-weight: 500;
+      }
+      select {
+        color: var(--blue);
+        margin-left: -0.25rem;
+        border: 0;
+        background: white;
+        padding: 6px 0;
+      }
+      h2 {
+        font:
+          normal clamp(1.7rem, 2.8vw, 2.2rem)/1.2 Georgia,
+          serif;
+        letter-spacing: -0.035em;
+      }
+      p {
+        font-size: 1.025rem;
+        line-height: 1.62;
+        color: #2b465f;
+        margin-top: 1em;
+        text-wrap: pretty;
+      }
+      footer {
+        padding: 18px clamp(22px, 3.3vw, 42px);
+        font-size: 0.84rem;
+        color: var(--muted);
+        font-weight: 500;
+        border-top: 1px solid var(--line);
+      }
+      progress {
+        appearance: none;
+        height: 6px;
+        border: none;
+        background: var(--line);
+        border-radius: 3px;
+        overflow: hidden;
+        width: min(45%, 280px);
+      }
+      progress::-webkit-progress-bar {
+        background: var(--line);
+      }
+      progress::-webkit-progress-value {
+        background: var(--blue);
+      }
+      progress::-moz-progress-bar {
+        background: var(--blue);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        progress::-webkit-progress-value {
+          transition: width 0.25s;
+        }
+      }
+      aside {
+        text-align: center;
+        color: var(--muted);
+        font-size: 0.85rem;
+        margin: 22px 0 36px;
+      }
+      @media (max-width: 740px) {
+        nav {
+          height: 60px;
+        }
+        .brand span {
+          display: none;
+        }
+        .pages {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        section + section {
+          order: -1;
+          border: 0;
+        }
+        section:first-child {
+          border-top: 1px solid var(--line);
+          background: #fafcff;
+        }
+        .languages {
+          height: 58px;
+          margin-bottom: 18px;
+        }
+        p {
+          font-size: 1rem;
+        }
+        article {
+          display: flex;
+          flex-direction: column;
+        }
+        footer {
+          order: -1;
+          padding-block: 14px;
+          font-size: 0.76rem;
+        }
+        button {
+          min-width: 116px;
+          padding: 12px 8px;
+          font-size: 0.8rem;
+        }
+        button::before {
+          display: none;
+        }
+        .title {
+          gap: 0.45rem;
+          flex-wrap: wrap;
+        }
+      }
+    </style>
+    <script type="module" src="/page.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav aria-label="Example">
+        <div class="brand">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 36 36"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="4"
+            stroke-linecap="round"
+          >
+            <path d="M4 16v5m7-12v19m7-24v28m7-22v16m7-11v6" />
+          </svg>
+          tstlai <span>Browser demo</span>
+        </div>
+        <a href="/page.js" target="_blank" rel="noopener">
+          <svg
+            aria-hidden="true"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" />
+          </svg>
+          View code
+        </a>
+      </nav>
+    </header>
+    <main>
+      <div class="title">
+        <h1>Live translation</h1>
+        <button type="button">Replay stream</button>
+      </div>
+      <article>
+        <img src="/fjord.svg" alt="A red cabin among pine trees on the shore of the Oslofjord" />
+        <div class="pages">
+          <section aria-label="Original">
+            <div class="languages">English <span>Source</span></div>
+            <div><!-- passage --></div>
+          </section>
+          <section aria-label="Translation">
+            <div class="languages">
+              <select aria-label="Translate into">
+                <option value="nb">Norwegian Bokmål</option>
+                <option value="es">Spanish</option>
+                <option value="fr">French</option>
+                <option value="ja">Japanese</option>
+              </select>
+              <span>Translation</span>
+            </div>
+            <div id="translation"><!-- passage --></div>
+          </section>
+        </div>
+        <footer>
+          <span role="status">Ready</span>
+          <progress aria-label="Translation progress" value="0" max="5"></progress>
+        </footer>
+      </article>
+      <aside>Local sample · Choose a language or replay the stream.</aside>
+    </main>
+  </body>
+</html>

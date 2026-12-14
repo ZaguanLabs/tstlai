@@ -1,6 +1,7 @@
 # Installation
 
-tstlai is available as an npm package.
+Use a maintained Node LTS release. On Node 20, install 20.19 or newer for
+compatibility with strict engine checks in the HTML parser dependency tree.
 
 ```bash
 npm install tstlai
@@ -18,7 +19,8 @@ yarn add tstlai
 
 The core library has minimal dependencies (`node-html-parser`, `ioredis`, `openai`).
 
-However, if you are using the **Next.js Client Integration** (`tstlai/client`), you must have React installed:
+The [standalone browser client](../guides/browser-streaming.md) works without React.
+For the **Next.js Client Integration** (`tstlai/client`), install React and React DOM.
 
 ```bash
 npm install react react-dom

@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
+### Added
+
+- `translatePage` from `tstlai/browser` streams completed strings into a DOM subtree with progress and cancellation. The standalone `dist/browser.mjs` works without React or a bundler.
+- `createStreamingRouteHandler` exposes the existing Fetch-compatible streaming endpoint alongside `createNextStreamingRouteHandler`.
+- `npm run demo` serves a local bilingual page with four target languages, replay and cancellation. See the [streaming guide](docs/guides/browser-streaming.md).
+
+### Changed
+
+- Streaming React clients show the first result immediately by default. To retain the previous delay, specify `streamBuffer={1500}` on `AutoTranslate` or `streamBuffer={500}` on `TstlaiStreamingProvider`. Batch mode remains the default for `AutoTranslate`.
+- Streaming responses request unbuffered delivery from proxies. The JSON fallback and existing endpoint names remain available.
+- Updated ioredis to 6, node-html-parser to 9, TypeScript to 6, ESLint to 10, jsdom to 29 and the React 19 test version to 19.3.1. React 18 remains supported. The standalone browser module builds with esbuild.
+- Updated React linting to use `@eslint-react/eslint-plugin` with the React 18 API and retained the hooks rules.
+
+### Compatibility
+
+- Existing entry points, the CLI, JSON responses and streaming event format remain supported. No application code changes are required.
+- **Strict Node engine checks** can reject installation on Node 20.0 through 20.18 because dependencies of node-html-parser 9 declare Node 20.19 or newer. Install a current Node 20 patch or a newer supported release before upgrading. The package still targets Node 20 and the CommonJS HTML processing path was smoke-tested on Node 20.0.0.
+- For development, use Node 20.19+, 22.13+ or 24+. See [maintenance notes](docs/guides/maintenance.md) for toolchain constraints.
+
+### Fixed
+
+- Pending browser reads cancel cleanly. Page updates respect edited and excluded text, single-character words, and language changes during a request.
+- HTML processing preserves the doctype and comments and honors `translate="no"` and `.notranslate`.
+- React and next-intl message updates preserve literal dotted keys alongside nested keys. The adapters preserve per-string whitespace and Suspense recognizes lazy translation promises.
+
 ## [1.3.0] - 2026-09-09
 
 ### Added

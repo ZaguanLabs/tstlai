@@ -177,7 +177,9 @@ describe('CLI generation', () => {
   test('the CLI process exits nonzero when the gateway rejects every language', async () => {
     const http = require('node:http');
     const { spawn } = require('node:child_process');
+    const requests = [];
     const server = http.createServer((req, res) => {
+      requests.push(req.url);
       req.resume();
       res.writeHead(404, { 'content-type': 'application/json' });
       res.end(
@@ -191,7 +193,7 @@ describe('CLI generation', () => {
           process.execPath,
           [
             '-r',
-            'ts-node/register',
+            'ts-node/register/transpile-only',
             'src/cli/index.ts',
             'generate',
             '-i',
@@ -214,10 +216,33 @@ describe('CLI generation', () => {
         child.once('error', reject);
         child.once('exit', resolve);
       });
+      // A startup failure also exits with 1. Verify the CLI reached the test gateway.
+      expect(requests).toContain('/v1/chat/completions');
       expect(code).toBe(1);
     } finally {
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
     }
   });
+});
+
+test('message adapters preserve literal dotted keys, nesting and per-string whitespace', async () => {
+  const t = translator();
+  const source = { 'nav.home': ' Home ', nav: { home: 'About' }, values: [' Home', 'Home '] };
+  const expected = {
+    'nav.home': ' NB:Home ',
+    nav: { home: 'NB:About' },
+    values: [' NB:Home', 'NB:Home '],
+  };
+  const adapter = createNextIntlAdapter(t, source);
+  const lookup = await adapter.getTranslations('nb');
+  expect(lookup('nav.home')).toBe(' NB:Home ');
+  expect(lookup('values.1')).toBe('NB:Home ');
+  expect(lookup('toString')).toBe('toString');
+  expect(lookup.messages).toEqual(expected);
+  expect(await adapter.getMessages('nb')).toEqual(expected);
+  expect(await createStreamingNextIntlAdapter(t, source).getStreamingMessages('nb')).toEqual(
+    expected,
+  );
+  await t.close();
 });

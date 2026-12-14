@@ -8,11 +8,12 @@ import {
   useContext,
   useState,
   useEffect,
-  useCallback,
+  useMemo,
   Suspense,
   type ReactNode,
 } from 'react';
 import { requestTranslations, type ClientRequestLimits } from './client-transport';
+import { flattenMessages, getMessage, setMessage } from './messages';
 import { normalizeLocaleCode } from '../languages';
 import { stripContextMarkers } from '../core/text';
 
@@ -26,8 +27,14 @@ interface TstlaiContextType {
   locale: string;
   messages: Record<string, any>;
   status: TranslationStatus;
-  setStatus: (status: Partial<TranslationStatus>) => void;
 }
+
+const ready: TranslationStatus = Object.freeze({
+  isTranslating: false,
+  progress: 100,
+  error: null,
+});
+const loading: TranslationStatus = Object.freeze({ isTranslating: true, progress: 0, error: null });
 
 const TstlaiContext = createContext<TstlaiContextType | null>(null);
 
@@ -42,7 +49,7 @@ export interface TstlaiSuspenseProviderProps {
   locale: string;
   fallbackLocale?: string;
   fallbackMessages: Record<string, any>;
-  translatedMessages: Promise<Record<string, any>> | Record<string, any>;
+  translatedMessages: PromiseLike<Record<string, any>> | Record<string, any>;
 }
 
 /**
@@ -50,18 +57,8 @@ export interface TstlaiSuspenseProviderProps {
  * Place this in your root layout or page wrapper.
  */
 export const TstlaiProvider = ({ children, locale, initialMessages }: TstlaiProviderProps) => {
-  const [status, setStatusState] = useState<TranslationStatus>({
-    isTranslating: false,
-    progress: 100,
-    error: null,
-  });
-
-  const setStatus = useCallback((partial: Partial<TranslationStatus>) => {
-    setStatusState((prev) => ({ ...prev, ...partial }));
-  }, []);
-
   return (
-    <TstlaiContext.Provider value={{ locale, messages: initialMessages, status, setStatus }}>
+    <TstlaiContext.Provider value={{ locale, messages: initialMessages, status: ready }}>
       {children}
     </TstlaiContext.Provider>
   );
@@ -71,31 +68,32 @@ export const TstlaiProvider = ({ children, locale, initialMessages }: TstlaiProv
  * Cache for promise status tracking (React Suspense pattern)
  */
 const promiseCache = new WeakMap<
-  Promise<Record<string, any>>,
+  PromiseLike<Record<string, any>>,
   { status: 'pending' | 'fulfilled' | 'rejected'; result?: Record<string, any>; error?: Error }
 >();
 
 /**
  * Use a promise with React Suspense (throws if pending)
  */
-function usePromise<T>(promise: Promise<T> | T): T {
-  // If not a promise, return directly
-  if (!(promise instanceof Promise)) {
-    return promise;
-  }
+function readMessages(
+  input: TstlaiSuspenseProviderProps['translatedMessages'],
+): Record<string, any> {
+  // The next-intl adapter returns a lazy thenable, and promises can cross realms.
+  if (typeof input.then !== 'function') return input;
+  const promise = input as PromiseLike<Record<string, any>>;
 
   // Check cache
-  let cached = promiseCache.get(promise as Promise<Record<string, any>>);
+  let cached = promiseCache.get(promise);
 
   if (!cached) {
     // First time seeing this promise - start tracking
     cached = { status: 'pending' };
-    promiseCache.set(promise as Promise<Record<string, any>>, cached);
+    promiseCache.set(promise, cached);
 
     promise.then(
       (result) => {
         cached!.status = 'fulfilled';
-        cached!.result = result as Record<string, any>;
+        cached!.result = result;
       },
       (error) => {
         cached!.status = 'rejected';
@@ -113,7 +111,7 @@ function usePromise<T>(promise: Promise<T> | T): T {
     throw cached.error;
   }
 
-  return cached.result as T;
+  return cached.result!;
 }
 
 /**
@@ -124,29 +122,10 @@ function TranslatedContent({
   children,
   locale,
   translatedMessages,
-  setStatus,
-}: {
-  children: ReactNode;
-  locale: string;
-  translatedMessages: Promise<Record<string, any>> | Record<string, any>;
-  setStatus: (status: Partial<TranslationStatus>) => void;
-}) {
-  // This will throw if promise is pending (triggering Suspense)
-  const messages = usePromise(translatedMessages);
-
-  // Update status when we have messages
-  useEffect(() => {
-    setStatus({ isTranslating: false, progress: 100 });
-  }, [setStatus]);
-
-  const status: TranslationStatus = {
-    isTranslating: false,
-    progress: 100,
-    error: null,
-  };
-
+}: Pick<TstlaiSuspenseProviderProps, 'children' | 'locale' | 'translatedMessages'>) {
+  const messages = readMessages(translatedMessages);
   return (
-    <TstlaiContext.Provider value={{ locale, messages, status, setStatus }}>
+    <TstlaiContext.Provider value={{ locale, messages, status: ready }}>
       {children}
     </TstlaiContext.Provider>
   );
@@ -186,39 +165,19 @@ export const TstlaiSuspenseProvider = ({
   fallbackMessages,
   translatedMessages,
 }: TstlaiSuspenseProviderProps) => {
-  const [status, setStatusState] = useState<TranslationStatus>({
-    isTranslating: locale !== fallbackLocale,
-    progress: locale === fallbackLocale ? 100 : 0,
-    error: null,
-  });
-
-  const setStatus = useCallback((partial: Partial<TranslationStatus>) => {
-    setStatusState((prev) => ({ ...prev, ...partial }));
-  }, []);
-
-  // If locale matches fallback, render immediately without Suspense
-  if (locale === fallbackLocale) {
-    return (
-      <TstlaiContext.Provider value={{ locale, messages: fallbackMessages, status, setStatus }}>
-        {children}
-      </TstlaiContext.Provider>
-    );
-  }
-
-  // Fallback provider shows English content immediately
+  const isSource = normalizeLocaleCode(locale) === normalizeLocaleCode(fallbackLocale);
   const fallback = (
-    <TstlaiContext.Provider value={{ locale, messages: fallbackMessages, status, setStatus }}>
+    <TstlaiContext.Provider
+      value={{ locale, messages: fallbackMessages, status: isSource ? ready : loading }}
+    >
       {children}
     </TstlaiContext.Provider>
   );
+  if (isSource) return fallback;
 
   return (
     <Suspense fallback={fallback}>
-      <TranslatedContent
-        locale={locale}
-        translatedMessages={translatedMessages}
-        setStatus={setStatus}
-      >
+      <TranslatedContent locale={locale} translatedMessages={translatedMessages}>
         {children}
       </TranslatedContent>
     </Suspense>
@@ -240,23 +199,12 @@ export const useTranslations = (namespace?: string) => {
   const { messages } = context;
 
   // If namespace provided, get that section of messages
-  const scopedMessages = namespace ? getNestedValue(messages, namespace) || {} : messages;
+  const scopedMessages = namespace ? getMessage(messages, namespace) || {} : messages;
 
-  const t = (key: string) => {
-    // Support dot notation if messages are nested
-    if (scopedMessages[key]) return scopedMessages[key];
-
-    const parts = key.split('.');
-    let current: any = scopedMessages;
-    for (const part of parts) {
-      if (current === undefined || current === null) break;
-      current = current[part];
-    }
-
-    return current !== undefined ? current : key;
+  return (key: string) => {
+    const value = getMessage(scopedMessages, key);
+    return value !== undefined ? value : key;
   };
-
-  return t;
 };
 
 /**
@@ -297,60 +245,6 @@ export const useLocale = (): string => {
   return context.locale;
 };
 
-// Helper to get nested value from object
-function getNestedValue(obj: Record<string, any>, path: string): any {
-  const parts = path.split('.');
-  let current: any = obj;
-  for (const part of parts) {
-    if (current === undefined || current === null) return undefined;
-    current = current[part];
-  }
-  return current;
-}
-
-// Helper to set value by dot path
-function setNestedValue(obj: Record<string, any>, path: string, value: any): void {
-  const parts = path.split('.');
-  let current = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const key = parts[i];
-    const child = Object.prototype.hasOwnProperty.call(current, key) ? current[key] : undefined;
-    const copy = Array.isArray(child)
-      ? [...child]
-      : child && typeof child === 'object'
-        ? { ...child }
-        : {};
-    Object.defineProperty(current, key, {
-      value: copy,
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
-    current = current[key];
-  }
-  const key = parts[parts.length - 1];
-  Object.defineProperty(current, key, {
-    value,
-    writable: true,
-    enumerable: true,
-    configurable: true,
-  });
-}
-
-// Helper to flatten object to dot notation
-function flattenMessages(obj: any, prefix = ''): Array<{ key: string; text: string }> {
-  const result: Array<{ key: string; text: string }> = [];
-  for (const k of Object.keys(obj)) {
-    const pre = prefix.length ? prefix + '.' : '';
-    if (typeof obj[k] === 'object' && obj[k] !== null) {
-      result.push(...flattenMessages(obj[k], pre + k));
-    } else if (typeof obj[k] === 'string') {
-      result.push({ key: pre + k, text: obj[k] });
-    }
-  }
-  return result;
-}
-
 export interface TstlaiStreamingProviderProps extends ClientRequestLimits {
   children: ReactNode;
   locale: string;
@@ -358,7 +252,7 @@ export interface TstlaiStreamingProviderProps extends ClientRequestLimits {
   sourceMessages: Record<string, any>;
   /** Streaming API endpoint (default: /api/tstlai/stream) */
   streamEndpoint?: string;
-  /** Buffer time in ms before first update (default: 500) */
+  /** Buffer time in ms before first update (default: 0) */
   streamBuffer?: number;
 }
 
@@ -394,56 +288,67 @@ export const TstlaiStreamingProvider = ({
   sourceLocale = 'en',
   sourceMessages,
   streamEndpoint = '/api/tstlai/stream',
-  streamBuffer = 500,
+  streamBuffer = 0,
   maxTexts = 100,
   maxTotalChars = 100000,
 }: TstlaiStreamingProviderProps) => {
-  const [messages, setMessages] = useState<Record<string, any>>(sourceMessages);
-  const [status, setStatusState] = useState<TranslationStatus>({
-    isTranslating: normalizeLocaleCode(locale) !== normalizeLocaleCode(sourceLocale),
-    progress: normalizeLocaleCode(locale) === normalizeLocaleCode(sourceLocale) ? 100 : 0,
-    error: null,
-  });
-  const setStatus = useCallback((partial: Partial<TranslationStatus>) => {
-    setStatusState((prev) => ({ ...prev, ...partial }));
-  }, []);
+  // Tie each snapshot to its source and locale. A prop change shows the new
+  // source immediately, even before React cleans up the previous effect.
+  const request = useMemo(
+    () => ({
+      locale,
+      sourceMessages,
+      streamEndpoint,
+      streamBuffer,
+      maxTexts,
+      maxTotalChars,
+      items:
+        normalizeLocaleCode(locale) === normalizeLocaleCode(sourceLocale)
+          ? []
+          : flattenMessages(sourceMessages),
+    }),
+    [locale, sourceLocale, sourceMessages, streamEndpoint, streamBuffer, maxTexts, maxTotalChars],
+  );
+  const [snapshot, setSnapshot] = useState<{
+    request: typeof request;
+    messages: Record<string, any>;
+    status: TranslationStatus;
+  }>();
 
   useEffect(() => {
-    const abort = new AbortController();
-    const flatMessages = flattenMessages(sourceMessages);
-    const total = flatMessages.length;
-    const isSource = normalizeLocaleCode(locale) === normalizeLocaleCode(sourceLocale);
-    setMessages(sourceMessages);
-    setStatus({
-      isTranslating: !isSource && total > 0,
-      progress: isSource || total === 0 ? 100 : 0,
-      error: null,
-    });
-    if (isSource || !total) return () => abort.abort();
+    const { items, sourceMessages, streamEndpoint, locale, streamBuffer, maxTexts, maxTotalChars } =
+      request;
+    const total = items.length;
+    if (!total) return;
 
-    let firstUpdate = false;
+    const abort = new AbortController();
+    let messages = sourceMessages;
+    let buffering = streamBuffer > 0;
     let completed = 0;
     const pending = new Map<number, string>();
-    const apply = () => {
+    const progress = () => Math.min(99, Math.round((completed / total) * 100));
+    const publish = (
+      status: TranslationStatus = { isTranslating: true, progress: progress(), error: null },
+    ) => {
       if (abort.signal.aborted) return;
-      // React may evaluate the updater later. Capture an immutable batch before clearing it.
-      const updates = [...pending];
-      pending.clear();
-      if (updates.length) {
-        setMessages((previous) => {
-          const next = { ...previous };
-          for (const [index, text] of updates) setNestedValue(next, flatMessages[index].key, text);
-          return next;
-        });
+      if ((!buffering || !status.isTranslating) && pending.size) {
+        messages = { ...messages };
+        for (const [index, text] of pending) setMessage(messages, items[index].path, text, true);
+        pending.clear();
       }
-      firstUpdate = true;
+      setSnapshot({ request, messages, status });
     };
-    const timer = setTimeout(apply, streamBuffer);
+    const timer = buffering
+      ? setTimeout(() => {
+          buffering = false;
+          if (pending.size) publish();
+        }, streamBuffer)
+      : undefined;
     void (async () => {
       try {
         await requestTranslations({
           endpoint: streamEndpoint,
-          texts: flatMessages.map((item) => item.text),
+          texts: items.map((item) => item.text),
           targetLang: locale,
           signal: abort.signal,
           maxTexts,
@@ -451,25 +356,17 @@ export const TstlaiStreamingProvider = ({
           onTranslation(index, translation) {
             pending.set(index, stripContextMarkers(translation));
             completed++;
-            if (firstUpdate) apply();
-            // Completion is confirmed only when the transport receives a valid terminal event.
-            setStatus({
-              isTranslating: true,
-              progress: Math.min(99, Math.round((completed / total) * 100)),
-            });
+            publish();
           },
         });
-        apply();
-        setStatus({ isTranslating: false, progress: 100, error: null });
+        // Only a valid terminal event confirms the last result.
+        publish(ready);
       } catch (error) {
-        if (!abort.signal.aborted) {
-          apply();
-          setStatus({
-            isTranslating: false,
-            progress: Math.min(99, Math.round((completed / total) * 100)),
-            error: error instanceof Error ? error : new Error(String(error)),
-          });
-        }
+        publish({
+          isTranslating: false,
+          progress: progress(),
+          error: error instanceof Error ? error : new Error(String(error)),
+        });
       } finally {
         clearTimeout(timer);
       }
@@ -478,20 +375,13 @@ export const TstlaiStreamingProvider = ({
       abort.abort();
       clearTimeout(timer);
     };
-  }, [
-    locale,
-    sourceLocale,
-    sourceMessages,
-    streamEndpoint,
-    streamBuffer,
-    maxTexts,
-    maxTotalChars,
-    setStatus,
-  ]);
+  }, [request]);
 
+  const { messages, status } =
+    snapshot?.request === request
+      ? snapshot
+      : { messages: sourceMessages, status: request.items.length ? loading : ready };
   return (
-    <TstlaiContext.Provider value={{ locale, messages, status, setStatus }}>
-      {children}
-    </TstlaiContext.Provider>
+    <TstlaiContext.Provider value={{ locale, messages, status }}>{children}</TstlaiContext.Provider>
   );
 };

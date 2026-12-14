@@ -13,6 +13,7 @@ Welcome to the tstlai documentation.
 
 | Guide                                               | Description                                   |
 | :-------------------------------------------------- | :-------------------------------------------- |
+| [Browser streaming](guides/browser-streaming.md)    | Live-updating pages with plain HTML or React  |
 | [Next.js Integration](guides/nextjs-integration.md) | App Router, Auto-Translate, Page Translations |
 | [Express / Node.js](guides/frameworks.md)           | Middleware for server-rendered apps           |
 | [Caching](guides/caching.md)                        | Redis and in-memory caching strategies        |
@@ -21,15 +22,15 @@ Welcome to the tstlai documentation.
 
 ## API Reference
 
-| Reference                                 | Description                             |
-| :---------------------------------------- | :-------------------------------------- |
-| [Core API](api/core.md)                   | `Tstlai` class, configuration options   |
-| [Integrations](reference/integrations.md) | Framework-specific adapters and helpers |
+| Reference                             | Description                             |
+| :------------------------------------ | :-------------------------------------- |
+| [Configuration](api/configuration.md) | `Tstlai` class, configuration options   |
+| [Integrations](guides/frameworks.md)  | Framework-specific adapters and helpers |
 
 ## Quick Links
 
 - **Fastest setup:** [Auto-Translate](getting-started/quick-start.md) — 2 minutes, zero refactoring
-- **No JSON files:** [Page Translations](guides/nextjs-integration.md#4-method-b-page-translations-no-json-files)
+- **No JSON files:** [Page Translations](guides/nextjs-integration.md#4-method-b-page-translations-fine-grained-control)
 - **Migrating from next-intl:** [JSON Adapter](guides/nextjs-integration.md#5-method-c-json-adapter-seo--next-intl-migration)
 - **Static generation:** [CLI Generate](guides/cli-generate.md) — Generate all translations at build time
 

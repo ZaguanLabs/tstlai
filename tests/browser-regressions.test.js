@@ -1,4 +1,4 @@
-const { JSDOM } = require('jsdom');
+/** @jest-environment ./tests/dom-environment.cjs */
 const React = require('react');
 const { act } = React;
 const { createRoot } = require('react-dom/client');
@@ -250,4 +250,134 @@ test('nested added DOM nodes are collected once even when several mutation recor
   expect(section.textContent).toBe('NB:Added');
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(JSON.parse(fetch.mock.calls[0][1].body).texts).toEqual(['Added']);
+});
+
+test('AutoTranslate streams immediately by default when opted in and respects a custom buffer', async () => {
+  document.querySelector('main').innerHTML = '<p>One</p><p>Two</p>';
+  let controller;
+  const fetch = jest.spyOn(global, 'fetch').mockImplementation(
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            controller = c;
+          },
+        }),
+        { headers: { 'Content-Type': 'text/event-stream' } },
+      ),
+  );
+  for (const [targetLang, streamBuffer] of [
+    ['nb', undefined],
+    ['fr', 1000],
+  ]) {
+    await render(h(AutoTranslate, { stream: true, targetLang, streamBuffer }));
+    await tick(100);
+    expect(fetch.mock.calls.at(-1)[0]).toBe('/api/tstlai/stream');
+    await act(async () =>
+      controller.enqueue(encoder.encode('data: {"index":0,"translation":"First"}\n\n')),
+    );
+    if (streamBuffer) {
+      expect(document.querySelector('main').textContent).toBe('OneTwo');
+      await tick(streamBuffer);
+    }
+    expect(document.querySelector('main').textContent).toBe('FirstTwo');
+    await act(async () => {
+      controller.enqueue(
+        encoder.encode('data: {"index":1,"translation":"Second"}\n\ndata: [DONE]\n\n'),
+      );
+      controller.close();
+    });
+    expect(document.querySelector('main').textContent).toBe('FirstSecond');
+  }
+});
+
+test('streamed messages update literal dotted keys immediately, independently of nested keys', async () => {
+  const source = Object.freeze({ 'nav.home': 'Literal', nav: Object.freeze({ home: 'Nested' }) });
+  let controller;
+  jest.spyOn(global, 'fetch').mockResolvedValue(
+    new Response(
+      new ReadableStream({
+        start(c) {
+          controller = c;
+        },
+      }),
+      { headers: { 'Content-Type': 'text/event-stream' } },
+    ),
+  );
+  function Nested() {
+    const t = useTranslations('nav');
+    return h('span', null, t('home'));
+  }
+  await render(
+    h(TstlaiStreamingProvider, { sourceMessages: source, locale: 'nb' }, h(Consumer), h(Nested)),
+  );
+  await act(async () =>
+    controller.enqueue(encoder.encode('data: {"index":0,"translation":"Bokstavelig"}\n\n')),
+  );
+  expect(document.querySelector('#result').textContent).toBe('Bokstavelig');
+  expect(document.querySelector('#result').dataset.progress).toBe('50');
+  expect(document.querySelector('span').textContent).toBe('Nested');
+  await act(async () => {
+    controller.enqueue(
+      encoder.encode('data: {"index":1,"translation":"Nøstet"}\n\ndata: [DONE]\n\n'),
+    );
+    controller.close();
+  });
+  expect(document.querySelector('span').textContent).toBe('Nøstet');
+  expect(document.querySelector('#result').dataset.progress).toBe('100');
+  expect(source.nav.home).toBe('Nested');
+});
+
+test('Suspense accepts lazy adapter thenables and replaces the fallback after resolution', async () => {
+  const { TstlaiSuspenseProvider } = require('../src/integrations/next-client');
+  const { createStreamingNextIntlAdapter } = require('../src/integrations/next-intl');
+  let finish;
+  const gate = new Promise((resolve) => {
+    finish = resolve;
+  });
+  const source = { nav: { home: 'Home' } };
+  const translator = {
+    getProvider: () => ({ translateStream: () => {} }),
+    async *translateBatchStream() {
+      await gate;
+      yield { index: 0, translation: 'Hjem' };
+    },
+  };
+  const adapter = createStreamingNextIntlAdapter(translator, source);
+  await render(
+    h(
+      TstlaiSuspenseProvider,
+      {
+        locale: 'nb',
+        fallbackMessages: source,
+        translatedMessages: adapter.createStreamingPromise('nb'),
+      },
+      h(Consumer),
+    ),
+  );
+  expect(document.querySelector('#result').textContent).toBe('Home');
+  await act(async () => finish());
+  expect(document.querySelector('#result').textContent).toBe('Hjem');
+});
+
+test('switching a completed provider to a new locale never renders the old language', async () => {
+  const renders = [];
+  const source = { nav: { home: 'Home' } };
+  function Track() {
+    const t = useTranslations('nav');
+    renders.push(t('home'));
+    return null;
+  }
+  const view = (locale) => h(TstlaiStreamingProvider, { sourceMessages: source, locale }, h(Track));
+  jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValueOnce(Response.json({ translations: ['Hjem'] }))
+    .mockResolvedValueOnce(Response.json({ translations: ['Inicio'] }));
+  await render(view('nb'));
+  expect(renders.at(-1)).toBe('Hjem');
+  renders.length = 0;
+  await render(view('es'));
+  expect(renders[0]).toBe('Home');
+  expect(renders).not.toContain('Hjem');
+  expect(renders.at(-1)).toBe('Inicio');
 });

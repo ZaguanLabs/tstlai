@@ -146,3 +146,16 @@ test('source locale bypass works in core and streaming routes', async () => {
   expect(await response.text()).toContain('Hello');
   expect(t.provider.translate).not.toHaveBeenCalled();
 });
+
+test('HTML processing keeps the doctype, comments and explicit translation exclusions', async () => {
+  const t = translator();
+  const page = await t.process(
+    '<!doctype html>\n<html><body><!--keep--><p translate="no">Private</p><p class="notranslate">Brand</p><p>Hello</p></body></html>',
+  );
+  expect(t.provider.translate.mock.calls[0][0]).toEqual(['Hello']);
+  expect(page.html).toBe(
+    '<!doctype html>\n<html lang="nb" dir="ltr"><body><!--keep--><p translate="no">Private</p><p class="notranslate">Brand</p><p>Hei</p></body></html>',
+  );
+  const adjacent = await t.process('<!DOCTYPE html>Hello');
+  expect(adjacent.html).toBe('<!DOCTYPE html>Hei');
+});

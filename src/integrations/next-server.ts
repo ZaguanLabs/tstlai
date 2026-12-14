@@ -29,7 +29,7 @@ function showSecurityWarning(): void {
   console.warn(
     '\n⚠️  [tstlai] Security Warning: Translation endpoint is publicly accessible.\n' +
       '   Add rate limiting and origin validation for production use.\n' +
-      '   See: https://github.com/AiTsLai/tstlai/blob/main/docs/guides/security.md\n',
+      '   See: https://github.com/ZaguanLabs/tstlai/blob/main/docs/guides/security.md\n',
   );
 }
 
@@ -118,6 +118,142 @@ export const createPageTranslations = async (
   };
 };
 
+function createHandler(translator: Tstlai, options: RouteHandlerOptions, stream: boolean) {
+  return async (req: Request): Promise<Response> => {
+    showSecurityWarning();
+    try {
+      const { texts, targetLang } = (await req.json().catch(() => null)) ?? {};
+      if (
+        !Array.isArray(texts) ||
+        texts.some((text) => typeof text !== 'string') ||
+        (targetLang !== undefined && (typeof targetLang !== 'string' || !targetLang.trim()))
+      ) {
+        return Response.json({ error: 'Invalid request body' }, { status: 400 });
+      }
+
+      const validation = validateRequestLimits(texts, options);
+      if (!validation.valid) return Response.json({ error: validation.error }, { status: 400 });
+
+      const items = texts.map((text: string) => ({
+        text,
+        hash: crypto.createHash('sha256').update(text.trim()).digest('hex'),
+      }));
+
+      if (stream && !translator.isSourceLang(targetLang)) {
+        const provider = translator.getProvider();
+        if (
+          typeof provider.translateStream === 'function' &&
+          (provider.supportsStreaming?.() ?? true)
+        ) {
+          return streamResponse(translator, items, targetLang, req.signal);
+        }
+      }
+
+      // Keep the JSON contract for source-locale requests and batch-only providers.
+      const { translations, status, error } = await translator.translateBatch(items, targetLang, {
+        signal: req.signal,
+      });
+      return Response.json({
+        translations: items.map((item) =>
+          preserveWhitespace(
+            item.text,
+            translations.get(item.hash) ?? stripContextMarkers(item.text),
+          ),
+        ),
+        status,
+        ...(error
+          ? {
+              error: 'Translation failed',
+              failedIndices: items.flatMap((item, index) =>
+                translations.has(item.hash) ? [] : [index],
+              ),
+            }
+          : {}),
+      });
+    } catch (error) {
+      if (!req.signal.aborted) console.error('[Tstlai] Route Handler Error:', error);
+      return Response.json({ error: 'Internal Server Error' }, { status: 500 });
+    }
+  };
+}
+
+function streamResponse(
+  translator: Tstlai,
+  items: { text: string; hash: string }[],
+  targetLang: string | undefined,
+  signal: AbortSignal,
+): Response {
+  const encoder = new TextEncoder();
+  const cancellation = new AbortController();
+  const iterator = translator.translateBatchStream(items, targetLang, {
+    signal: cancellation.signal,
+  });
+  let finished = false;
+  let streamController: ReadableStreamDefaultController<Uint8Array>;
+  const cleanup = () => signal.removeEventListener('abort', abort);
+  const abort = () => {
+    if (finished) return;
+    finished = true;
+    cancellation.abort();
+    cleanup();
+    streamController.error(abortError());
+    void iterator.return(undefined).catch(() => {});
+  };
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      streamController = controller;
+      signal.addEventListener('abort', abort, { once: true });
+      if (signal.aborted) abort();
+    },
+    async pull(controller) {
+      if (finished) return;
+      try {
+        const result = await iterator.next();
+        if (finished) return;
+        if (result.done) {
+          finished = true;
+          cleanup();
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        } else {
+          const { index, translation } = result.value;
+          controller.enqueue(
+            encoder.encode(
+              `data: ${JSON.stringify({
+                index,
+                translation: preserveWhitespace(items[index].text, translation),
+              })}\n\n`,
+            ),
+          );
+        }
+      } catch {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ error: 'Translation failed' })}\n\n`),
+        );
+        controller.close();
+      }
+    },
+    async cancel() {
+      finished = true;
+      cancellation.abort();
+      cleanup();
+      await iterator.return(undefined);
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}
+
 /**
  * Creates a Route Handler for Next.js App Router.
  * Uses standard Response API (no Next.js imports required).
@@ -134,80 +270,14 @@ export const createPageTranslations = async (
  * export const POST = createNextRouteHandler(translator, { maxTexts: 50 });
  * ```
  */
-export const createNextRouteHandler = (translator: Tstlai, options: RouteHandlerOptions = {}) => {
-  return async (req: Request): Promise<Response> => {
-    // Show security warning once in production
-    showSecurityWarning();
+export const createNextRouteHandler = (translator: Tstlai, options: RouteHandlerOptions = {}) =>
+  createHandler(translator, options, false);
 
-    try {
-      const body = await req.json().catch(() => null);
-      const { texts, targetLang } = body ?? {};
-
-      if (
-        !Array.isArray(texts) ||
-        texts.some((text) => typeof text !== 'string') ||
-        (targetLang !== undefined && (typeof targetLang !== 'string' || !targetLang.trim()))
-      ) {
-        return new Response(JSON.stringify({ error: 'Invalid request body' }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      // Validate request limits
-      const validation = validateRequestLimits(texts, options);
-      if (!validation.valid) {
-        return new Response(JSON.stringify({ error: validation.error }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      // Generate hashes for batch processing
-      const items = texts.map((text: string) => {
-        const hash = crypto.createHash('sha256').update(text.trim()).digest('hex');
-        return { text, hash };
-      });
-
-      const { translations, status, error } = await translator.translateBatch(items, targetLang, {
-        signal: req.signal,
-      });
-
-      // Return array of translated texts in order
-      const results = items.map((item: any) =>
-        preserveWhitespace(
-          item.text,
-          translations.get(item.hash) ?? stripContextMarkers(item.text),
-        ),
-      );
-
-      return new Response(
-        JSON.stringify({
-          translations: results,
-          status,
-          ...(error
-            ? {
-                error: 'Translation failed',
-                failedIndices: items.flatMap((item, index) =>
-                  translations.has(item.hash) ? [] : [index],
-                ),
-              }
-            : {}),
-        }),
-        {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        },
-      );
-    } catch (error) {
-      console.error('[Tstlai] Route Handler Error:', error);
-      return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-  };
-};
+/** Standard Fetch API handler for POST requests from browser clients. */
+export const createStreamingRouteHandler = (
+  translator: Tstlai,
+  options: RouteHandlerOptions = {},
+) => createHandler(translator, options, true);
 
 /**
  * Creates a Streaming Route Handler for Next.js App Router.
@@ -225,159 +295,4 @@ export const createNextRouteHandler = (translator: Tstlai, options: RouteHandler
  * export const POST = createNextStreamingRouteHandler(getTranslator());
  * ```
  */
-export const createNextStreamingRouteHandler = (
-  translator: Tstlai,
-  options: RouteHandlerOptions = {},
-) => {
-  return async (req: Request): Promise<Response> => {
-    // Show security warning once in production
-    showSecurityWarning();
-
-    try {
-      const body = await req.json().catch(() => null);
-      const { texts, targetLang } = body ?? {};
-
-      if (
-        !Array.isArray(texts) ||
-        texts.some((text) => typeof text !== 'string') ||
-        (targetLang !== undefined && (typeof targetLang !== 'string' || !targetLang.trim()))
-      ) {
-        return new Response(JSON.stringify({ error: 'Invalid request body' }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      // Validate request limits
-      const validation = validateRequestLimits(texts, options);
-      if (!validation.valid) {
-        return new Response(JSON.stringify({ error: validation.error }), {
-          status: 400,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-
-      // Check if provider supports streaming
-      const provider = translator.getProvider();
-      const supportsStreaming =
-        typeof provider.translateStream === 'function' && (provider.supportsStreaming?.() ?? true);
-
-      if (!supportsStreaming || translator.isSourceLang(targetLang)) {
-        // Fallback to batch mode
-        const items = texts.map((text: string) => {
-          const hash = crypto.createHash('sha256').update(text.trim()).digest('hex');
-          return { text, hash };
-        });
-
-        const { translations, status, error } = await translator.translateBatch(items, targetLang, {
-          signal: req.signal,
-        });
-        const results = items.map((item) =>
-          preserveWhitespace(
-            item.text,
-            translations.get(item.hash) ?? stripContextMarkers(item.text),
-          ),
-        );
-
-        return new Response(
-          JSON.stringify({
-            translations: results,
-            status,
-            ...(error
-              ? {
-                  error: 'Translation failed',
-                  failedIndices: items.flatMap((item, index) =>
-                    translations.has(item.hash) ? [] : [index],
-                  ),
-                }
-              : {}),
-          }),
-          {
-            status: 200,
-            headers: { 'Content-Type': 'application/json' },
-          },
-        );
-      }
-
-      const items = texts.map((text: string) => ({
-        text,
-        hash: crypto.createHash('sha256').update(text.trim()).digest('hex'),
-      }));
-      const encoder = new TextEncoder();
-      const cancellation = new AbortController();
-      const iterator = translator.translateBatchStream(items, targetLang, {
-        signal: cancellation.signal,
-      });
-      let finished = false;
-      let streamController: ReadableStreamDefaultController<Uint8Array>;
-      const cleanup = () => req.signal.removeEventListener('abort', abort);
-      const abort = () => {
-        if (finished) return;
-        finished = true;
-        cancellation.abort();
-        cleanup();
-        streamController.error(abortError());
-        void iterator.return(undefined).catch(() => {});
-      };
-      const stream = new ReadableStream<Uint8Array>({
-        start(controller) {
-          streamController = controller;
-          req.signal.addEventListener('abort', abort, { once: true });
-          if (req.signal.aborted) abort();
-        },
-        async pull(controller) {
-          if (finished) return;
-          try {
-            const result = await iterator.next();
-            if (finished) return;
-            if (result.done) {
-              finished = true;
-              cleanup();
-              controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-              controller.close();
-            } else {
-              const { index, translation } = result.value;
-              controller.enqueue(
-                encoder.encode(
-                  `data: ${JSON.stringify({
-                    index,
-                    translation: preserveWhitespace(items[index].text, translation),
-                  })}\n\n`,
-                ),
-              );
-            }
-          } catch {
-            if (finished) return;
-            finished = true;
-            cleanup();
-            controller.enqueue(
-              encoder.encode(`data: ${JSON.stringify({ error: 'Translation failed' })}\n\n`),
-            );
-            controller.close();
-          }
-        },
-        async cancel() {
-          finished = true;
-          cancellation.abort();
-          cleanup();
-          await iterator.return(undefined);
-        },
-      });
-
-      return new Response(stream, {
-        status: 200,
-        headers: {
-          'Content-Type': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-          Connection: 'keep-alive',
-        },
-      });
-    } catch (error) {
-      console.error('[Tstlai] Route Handler Error:', error);
-      return new Response(JSON.stringify({ error: 'Internal Server Error' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    }
-  };
-};
+export const createNextStreamingRouteHandler = createStreamingRouteHandler;

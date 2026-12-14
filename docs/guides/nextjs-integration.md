@@ -94,34 +94,44 @@ export default async function Layout({ children, params }) {
 
 ### Streaming Mode (Progressive Updates)
 
-For a better UX, enable streaming to see translations appear progressively instead of all at once:
-
-**Step 1: Add streaming endpoint**
+To show each translation as soon as it arrives, create the streaming route.
 
 ```typescript
 // src/app/api/tstlai/stream/route.ts
-import { createNextStreamingRouteHandler } from 'tstlai/next';
+import { createNextStreamingRouteHandler } from 'tstlai/server';
 import { getTranslator } from '@/lib/translator';
 
 export const POST = createNextStreamingRouteHandler(getTranslator());
 ```
 
-**Step 2: Enable streaming in AutoTranslate**
+Use the client entry point in your layout.
 
 ```tsx
-<AutoTranslate
-  targetLang={locale}
-  stream={true}
-  streamBuffer={1500} // Wait 1.5s before first update (optional)
-/>
+import { AutoTranslate } from 'tstlai/client';
+
+<AutoTranslate targetLang={locale} stream />;
 ```
 
-With streaming enabled:
+If your components already use `useTranslations()`, wrap them in the streaming
+provider instead. Source messages render immediately and update one at a time.
 
-1. Page renders with English content
-2. Translations stream in progressively
-3. After the buffer period, updates appear as they complete
-4. Much better perceived performance on large pages
+```tsx
+import { TstlaiStreamingProvider } from 'tstlai/client';
+import messages from '@/messages/en.json';
+
+<TstlaiStreamingProvider locale={locale} sourceMessages={messages}>
+  {children}
+</TstlaiStreamingProvider>;
+```
+
+Both clients use `/api/tstlai/stream` by default and accept `streamEndpoint` to
+change it. Set `streamBuffer` in milliseconds to delay the first update.
+The default is now zero. To restore the previous timing, pass `streamBuffer={1500}`
+on `AutoTranslate` or `streamBuffer={500}` on `TstlaiStreamingProvider`.
+Without `stream`, `AutoTranslate` still uses the original JSON route.
+
+See the [browser streaming guide](browser-streaming.md) for a runnable example,
+request limits, and deployment notes.
 
 ### Excluding Content from Translation
 

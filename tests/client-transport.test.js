@@ -45,15 +45,13 @@ test('HTTP failures are errors instead of successful fallback', async () => {
   await expect(run()).rejects.toThrow('HTTP 500');
 });
 test('partial batch failures preserve completed translations but reject the request', async () => {
-  jest
-    .spyOn(global, 'fetch')
-    .mockResolvedValue(
-      Response.json({
-        translations: ['Hei', 'World'],
-        error: 'Translation failed',
-        failedIndices: [1],
-      }),
-    );
+  jest.spyOn(global, 'fetch').mockResolvedValue(
+    Response.json({
+      translations: ['Hei', 'World'],
+      error: 'Translation failed',
+      failedIndices: [1],
+    }),
+  );
   const onTranslation = jest.fn();
   await expect(run({ texts: ['Hello', 'World'], onTranslation })).rejects.toThrow();
   expect(onTranslation.mock.calls).toEqual([[0, 'Hei']]);
@@ -92,4 +90,31 @@ test('cancellation stops late responses from updating content', async () => {
   const onTranslation = jest.fn();
   await expect(run({ signal: abort.signal, onTranslation })).rejects.toThrow();
   expect(onTranslation).not.toHaveBeenCalled();
+});
+
+test('a pending SSE read is released even when fetch does not forward the abort signal', async () => {
+  const abort = new AbortController();
+  const cancel = jest.fn();
+  const response = new Response(new ReadableStream({ cancel }), {
+    headers: { 'Content-Type': 'Text/Event-Stream; charset=utf-8' },
+  });
+  jest.spyOn(global, 'fetch').mockResolvedValue(response);
+  const pending = run({ signal: abort.signal });
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(response.body.locked).toBe(true);
+  abort.abort();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(response.body.locked).toBe(false);
+});
+
+test('supports CR-delimited and multiline SSE fields split across reads', async () => {
+  jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValue(
+      sse(': heartbeat\r\rdata: {"index":0,\rdata: "translation":"Hei"}\r\rdata: [DONE]\r\r'),
+    );
+  const onTranslation = jest.fn();
+  await run({ onTranslation });
+  expect(onTranslation.mock.calls).toEqual([[0, 'Hei']]);
 });

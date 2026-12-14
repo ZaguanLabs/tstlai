@@ -57,6 +57,8 @@ try {
   const serverCheck = `
     const assert = require('node:assert/strict');
     assert.throws(() => require.resolve('react'), { code: 'MODULE_NOT_FOUND' });
+    assert.equal(typeof require('tstlai/browser').translatePage, 'function');
+    assert.equal(require('tstlai/server').createStreamingRouteHandler, require('tstlai/server').createNextStreamingRouteHandler);
     const { Tstlai, integrations } = require('tstlai');
     for (const entry of ['server', 'express', 'fastify', 'astro', 'remix', 'languages', 'integrations/next-intl']) require('tstlai/' + entry);
     const cli = require('tstlai/cli');
@@ -77,11 +79,14 @@ try {
     check(
       `
     import { Tstlai } from 'tstlai';
-    import { createNextRouteHandler } from 'tstlai/server';
+    import { createNextRouteHandler, createStreamingRouteHandler } from 'tstlai/server';
+    import { translatePage } from 'tstlai/browser';
     import { generateTranslations } from 'tstlai/cli';
     import assert from 'node:assert/strict';
     assert.equal(typeof Tstlai, 'function');
     assert.equal(typeof createNextRouteHandler, 'function');
+    assert.equal(typeof createStreamingRouteHandler, 'function');
+    assert.equal(typeof translatePage, 'function');
     assert.equal(typeof generateTranslations, 'function');
     console.log('esm-ok');
   `,
@@ -99,12 +104,16 @@ try {
     path.join(directory, 'consumer.ts'),
     `
     import { Tstlai, type AIProvider, type TranslationCache } from 'tstlai';
-    import { createNextRouteHandler } from 'tstlai/server';
+    import { createNextRouteHandler, createStreamingRouteHandler } from 'tstlai/server';
+    import { translatePage, type PageTranslationOptions } from 'tstlai/browser';
     import { generateTranslations, type GenerateOptions } from 'tstlai/cli';
     const provider: AIProvider = { translate: async texts => texts, getModelInfo: () => ({ name: 'test', capabilities: [] }) };
     const cache: TranslationCache = { get: async () => null, set: async () => {} };
     const translator = new Tstlai({ targetLang: 'nb', provider, cache });
     createNextRouteHandler(translator);
+    createStreamingRouteHandler(translator);
+    const page: PageTranslationOptions = { root: document.body, targetLang: 'nb', maxTexts: 30 };
+    void translatePage(page);
     const options: GenerateOptions = { inputFile: 'source.json', languages: ['nb'], dryRun: true };
     void generateTranslations(options);
     void translator.close();
@@ -156,7 +165,7 @@ try {
     assert.equal(renderToString(React.createElement(client.AutoTranslate)), '');
   `);
   console.log(
-    `Package checks passed: React-free server imports, CJS/ESM consumers, CLI, declarations, React ${reactVersion}.`,
+    `Package checks passed: React-free server and browser imports, CJS/ESM consumers, CLI, declarations, React ${reactVersion}.`,
   );
 } catch (error) {
   if (error.stdout) process.stderr.write(error.stdout);

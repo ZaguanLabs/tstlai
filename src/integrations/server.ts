@@ -6,6 +6,7 @@ export { createNextIntlAdapter, createStreamingNextIntlAdapter } from './next-in
 export {
   createNextRouteHandler,
   createNextStreamingRouteHandler,
+  createStreamingRouteHandler,
   createPageTranslations,
 } from './next-server';
 export type { RouteHandlerOptions } from './next-server';

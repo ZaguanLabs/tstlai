@@ -153,7 +153,7 @@ status codes; a failed or incomplete response is never reported as successful.
 
 ### Browser request limits and retries
 
-`AutoTranslate` and `TstlaiStreamingProvider` split requests by `maxTexts` (default
+[`translatePage`](../guides/browser-streaming.md), `AutoTranslate` and `TstlaiStreamingProvider` split requests by `maxTexts` (default
 `100`) and `maxTotalChars` (default `100000`). Set these props to match any stricter
 limits on your route. A single text above the character limit fails explicitly;
 it is not split into independently translated fragments.
@@ -161,7 +161,7 @@ it is not split into independently translated fragments.
 `AutoTranslate` accepts `maxRetries` (default `2`, in addition to the initial
 attempt) and `onError`. It retries unsuccessful requests with bounded backoff,
 keeps original text for language changes, and observes edits to existing text
-nodes. Both browser integrations abort obsolete requests on language changes
+nodes. Both React integrations abort obsolete requests on language changes
 and unmount. Next route handlers forward cancellation upstream when no remaining
 caller needs that work. Gateway billing and whether generation stops after an HTTP
 disconnect depend on the gateway. Custom providers should honor the optional signal.

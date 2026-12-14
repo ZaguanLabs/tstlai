@@ -1,122 +1,51 @@
 import * as crypto from 'crypto';
 import { Tstlai } from '../core/Tstlai';
 import { TranslationRequestOptions } from '../types';
+import { preserveWhitespace, stripContextMarkers } from '../core/text';
+import { flattenMessages, getMessage, setMessage } from './messages';
 
-interface FlatMessage {
-  key: string;
-  text: string;
-  hash: string;
+function messageItems(messages: Record<string, any>) {
+  return flattenMessages(messages).map(({ path, text }) => ({
+    path,
+    text,
+    hash: crypto.createHash('sha256').update(text.trim()).digest('hex'),
+  }));
 }
 
-// Helper to flatten object to dot notation
-const flatten = (obj: any, prefix = ''): Record<string, string> => {
-  return Object.keys(obj).reduce((acc: any, k) => {
-    const pre = prefix.length ? prefix + '.' : '';
-    if (typeof obj[k] === 'object' && obj[k] !== null) {
-      Object.assign(acc, flatten(obj[k], pre + k));
-    } else if (typeof obj[k] === 'string') {
-      acc[pre + k] = obj[k];
-    }
-    return acc;
-  }, Object.create(null));
-};
-
-// Helper to set value by dot path
-const setByPath = (obj: any, path: string, value: any) => {
-  const parts = path.split('.');
-  let current = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
-    if (!Object.prototype.hasOwnProperty.call(current, parts[i])) {
-      Object.defineProperty(current, parts[i], {
-        value: {},
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-    current = current[parts[i]];
+async function batchMessages(
+  translator: Tstlai,
+  source: Record<string, any>,
+  items: ReturnType<typeof messageItems>,
+  locale: string,
+  options: TranslationRequestOptions,
+) {
+  const { translations } = await translator.translateBatch(items, locale, options);
+  const result = JSON.parse(JSON.stringify(source));
+  for (const { path, text, hash } of items) {
+    setMessage(
+      result,
+      path,
+      preserveWhitespace(text, translations.get(hash) ?? stripContextMarkers(text)),
+    );
   }
-  Object.defineProperty(current, parts[parts.length - 1], {
-    value,
-    writable: true,
-    enumerable: true,
-    configurable: true,
-  });
-};
+  return result;
+}
 
 export const createNextIntlAdapter = (translator: Tstlai, sourceMessages: Record<string, any>) => {
+  const getMessages = (locale: string, options: TranslationRequestOptions = {}) =>
+    batchMessages(translator, sourceMessages, messageItems(sourceMessages), locale, options);
+
   return {
-    /**
-     * Async replacement for next-intl's getTranslations.
-     * Translates the entire sourceMessages object to the target locale JIT.
-     */
+    /** Async replacement for next-intl's getTranslations. */
     getTranslations: async (locale: string, options: TranslationRequestOptions = {}) => {
-      const flat = flatten(sourceMessages);
-      const entries = Object.entries(flat);
-
-      const batchItems = entries.map(([_, text]) => ({
-        text: text as string,
-        hash: crypto
-          .createHash('sha256')
-          .update((text as string).trim())
-          .digest('hex'),
-      }));
-
-      // Translate all messages in one batch
-      const { translations } = await translator.translateBatch(batchItems, locale, options);
-
-      const resultMessages = JSON.parse(JSON.stringify(sourceMessages));
-      entries.forEach(([key, text], index) => {
-        const hash = batchItems[index].hash;
-        const translatedText = translations.get(hash) ?? text;
-        setByPath(resultMessages, key, translatedText);
-      });
-
-      // Return a t function compatible with next-intl
+      const messages = await getMessages(locale, options);
       const t = (key: string) => {
-        const parts = key.split('.');
-        let current: any = resultMessages;
-        for (const part of parts) {
-          if (current === undefined) break;
-          current = current[part];
-        }
-        return current !== undefined ? current : key;
+        const value = getMessage(messages, key);
+        return value === undefined ? key : value;
       };
-
-      // Expose raw messages if needed by other tools
-      (t as any).messages = resultMessages;
-
-      return t;
+      return Object.assign(t, { messages });
     },
-
-    /**
-     * Helper to get raw messages object for Client Component hydration.
-     */
-    getMessages: async (locale: string, options: TranslationRequestOptions = {}) => {
-      const flat = flatten(sourceMessages);
-      const entries = Object.entries(flat);
-
-      const batchItems = entries.map(([_, text]) => ({
-        text: text as string,
-        hash: crypto
-          .createHash('sha256')
-          .update((text as string).trim())
-          .digest('hex'),
-      }));
-
-      const { translations } = await translator.translateBatch(batchItems, locale, options);
-
-      const resultMessages = JSON.parse(JSON.stringify(sourceMessages));
-      entries.forEach(([key, text], index) => {
-        const hash = batchItems[index].hash;
-        const translatedText = translations.get(hash) ?? text;
-        setByPath(resultMessages, key, translatedText);
-      });
-
-      return resultMessages;
-    },
-
-    // Stub for other next-intl exports
+    getMessages,
     unstable_setRequestLocale: (_locale: string) => {
       // noop
     },
@@ -158,36 +87,27 @@ export const createStreamingNextIntlAdapter = (
   translator: Tstlai,
   sourceMessages: Record<string, any>,
 ) => {
-  // Pre-compute flat messages with hashes
-  const flatEntries = Object.entries(flatten(sourceMessages));
-  const flatMessages: FlatMessage[] = flatEntries.map(([key, text]) => ({
-    key,
-    text: text as string,
-    hash: crypto
-      .createHash('sha256')
-      .update((text as string).trim())
-      .digest('hex'),
-  }));
+  const flatMessages = messageItems(sourceMessages);
+  const apply = (result: Record<string, any>, index: number, translation: string) => {
+    const { path, text } = flatMessages[index];
+    setMessage(result, path, preserveWhitespace(text, translation));
+  };
 
   const getStreamingMessages = async (
     locale: string,
     options: TranslationRequestOptions = {},
   ): Promise<Record<string, any>> => {
-    const result = JSON.parse(JSON.stringify(sourceMessages));
-    // Preserve batch fallback semantics for providers without streaming support.
     const provider = translator.getProvider();
     if (!provider.translateStream || !(provider.supportsStreaming?.() ?? true)) {
-      const { translations } = await translator.translateBatch(flatMessages, locale, options);
-      for (const item of flatMessages)
-        setByPath(result, item.key, translations.get(item.hash) ?? item.text);
-    } else {
-      for await (const { index, translation } of translator.translateBatchStream(
-        flatMessages,
-        locale,
-        options,
-      )) {
-        setByPath(result, flatMessages[index].key, translation);
-      }
+      return batchMessages(translator, sourceMessages, flatMessages, locale, options);
+    }
+    const result = JSON.parse(JSON.stringify(sourceMessages));
+    for await (const { index, translation } of translator.translateBatchStream(
+      flatMessages,
+      locale,
+      options,
+    )) {
+      apply(result, index, translation);
     }
     return result;
   };
@@ -213,7 +133,7 @@ export const createStreamingNextIntlAdapter = (
         locale,
         options,
       )) {
-        setByPath(result, flatMessages[index].key, translation);
+        apply(result, index, translation);
         yield JSON.parse(JSON.stringify(result));
       }
     },
