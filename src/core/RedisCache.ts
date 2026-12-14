@@ -3,6 +3,7 @@ import { TranslationCache } from '../types';
 
 export class RedisCache implements TranslationCache {
   private redis: Redis;
+  private readonly initialConnection: Promise<void>;
 
   constructor(
     connectionString?: string,
@@ -23,6 +24,23 @@ export class RedisCache implements TranslationCache {
     };
     this.redis = url ? new Redis(url, options) : new Redis(options);
     this.redis.on('error', (err) => console.error('[RedisCache] Error:', err));
+
+    // Share one bounded wait for the initial handshake. The offline queue stays
+    // disabled so failed attempts and later outages still fall back promptly.
+    this.initialConnection = new Promise((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.redis.off('ready', finish);
+        this.redis.off('close', finish);
+        this.redis.off('end', finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, commandTimeout);
+      timer.unref?.();
+      this.redis.once('ready', finish);
+      this.redis.once('close', finish);
+      this.redis.once('end', finish);
+    });
   }
 
   async get(key: string): Promise<string | null> {
@@ -32,6 +50,7 @@ export class RedisCache implements TranslationCache {
   async getMany(keys: string[]): Promise<(string | null)[]> {
     if (!keys.length) return [];
     try {
+      await this.initialConnection;
       return await this.redis.mget(...keys);
     } catch (error) {
       console.error('[RedisCache] Get Error:', error);
@@ -46,6 +65,7 @@ export class RedisCache implements TranslationCache {
   async setMany(entries: [string, string][]): Promise<void> {
     if (!entries.length) return;
     try {
+      await this.initialConnection;
       const pipeline = this.redis.pipeline();
       for (const [key, value] of entries) {
         if (this.ttl > 0) pipeline.set(key, value, 'EX', this.ttl);

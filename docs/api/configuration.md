@@ -47,41 +47,94 @@ Can also be set via the `TSTLAI_EXCLUDED_TEXT` environment variable (comma-separ
 
 ### `provider`
 
-**Type:** `AIProviderConfig`
-**Required:** Yes
+Choose a server-side provider configuration or pass your own `AIProvider`.
+The same configuration handles batch requests, streaming and CLI generation.
+Choose the protocol your endpoint exposes. Model IDs pass through unchanged.
 
-| Field                 | Type                                                            | Description                                                                                                            |
-| --------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `type`                | `'openai'`                                                      | OpenAI-compatible API, including Zaguán AI.                                                                            |
-| `apiKey`              | `string`                                                        | API key. Defaults to `OPENAI_API_KEY` env var.                                                                         |
-| `model`               | `string`                                                        | Exact gateway model ID. Defaults to `OPENAI_MODEL`, then `gpt-5.2-mini`.                                               |
-| `baseUrl`             | `string`                                                        | Custom API URL. Defaults to `OPENAI_BASE_URL`.                                                                         |
-| `timeout`             | `number`                                                        | Request timeout in milliseconds (default: `120000`).                                                                   |
-| `temperature`         | `number \| null`                                                | Default: `0.1`. Set `null` to omit the parameter and use the model's default.                                          |
-| `maxCompletionTokens` | `number`                                                        | Optional positive output budget, including reasoning tokens. Sent as `max_completion_tokens`; omitted by default.      |
-| `reasoningEffort`     | `'none' \| 'minimal' \| 'low' \| 'medium' \| 'high' \| 'xhigh'` | Sent as `reasoning_effort`. Default: `'none'` for translation speed. Supported values depend on the model and gateway. |
+| Protocol                | Provider configuration                 | Endpoint               | Output budget field     |
+| ----------------------- | -------------------------------------- | ---------------------- | ----------------------- |
+| OpenAI Chat Completions | `{ type: 'openai' }`                   | `/v1/chat/completions` | `max_completion_tokens` |
+| OpenAI Responses        | `{ type: 'openai', api: 'responses' }` | `/v1/responses`        | `max_output_tokens`     |
+| Anthropic Messages      | `{ type: 'anthropic' }`                | `/v1/messages`         | `max_tokens`            |
 
-Both batch and streaming requests send `response_format: { type: 'json_object' }`
-and use the same generation settings. For example:
+`api: 'chat-completions'` and `api: 'messages'` are optional for their respective
+providers. A mismatched provider and API fail during construction. There is no
+automatic retry through a different protocol or vendor.
+
+```typescript
+import { Tstlai } from 'tstlai/server';
+
+const responses = new Tstlai({
+  targetLang: 'nb',
+  provider: { type: 'openai', api: 'responses', model: process.env.OPENAI_MODEL },
+});
+
+const messages = new Tstlai({
+  targetLang: 'nb',
+  provider: { type: 'anthropic', model: process.env.ANTHROPIC_MODEL, maxCompletionTokens: 4096 },
+});
+```
+
+Set the matching credentials on the server. OpenAI uses `OPENAI_API_KEY`,
+`OPENAI_MODEL` and `OPENAI_BASE_URL`. Direct OpenAI requests default to
+[`gpt-5.4-mini`](https://developers.openai.com/api/docs/models/gpt-5.4-mini).
+Custom endpoints retain the previous `gpt-5.2-mini` fallback for compatibility.
+Set the model ID explicitly for your gateway.
+Messages requires both an API key and a model ID, supplied explicitly or via
+`ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`. It uses `ANTHROPIC_BASE_URL` for
+a custom endpoint. Explicit settings take precedence.
+
+| Field                 | Behavior                                                                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apiKey`, `model`     | Use the key and exact model ID issued by the selected provider.                                                                                                                                                                       |
+| `baseUrl`             | For OpenAI, include the API prefix, typically `https://api.openai.com/v1`. For Messages use `https://api.anthropic.com` or a gateway base with an optional trailing `/v1`.                                                            |
+| `headers`             | Server-side SDK header overrides. A value of `null` removes the corresponding default.                                                                                                                                                |
+| `timeout`             | SDK request timeout in milliseconds. Defaults to 120000.                                                                                                                                                                              |
+| `maxCompletionTokens` | Positive integer for the output token budget. Defaults to 8192 for Messages. Omitted by default for both OpenAI APIs.                                                                                                                 |
+| `structuredOutput`    | Defaults to `true`. Set `false` to omit the API's JSON format option and rely on the translation prompt. Output validation still runs.                                                                                                |
+| `temperature`         | Chat Completions defaults to 0.1. Responses omits it unless set. Use `null` to omit. Messages rejects numeric temperatures.                                                                                                           |
+| `reasoningEffort`     | Chat Completions defaults to `'none'`. Responses and Messages use the model default. Use `null` to omit. Messages accepts `low`, `medium`, `high` and `xhigh`. OpenAI also accepts `none` and `minimal` where supported by the model. |
+
+Chat Completions requests JSON with `response_format`. Responses uses
+`instructions`, `input`, `text.format` and `store: false`. Messages provides a
+top-level `system` prompt, user content and a JSON schema in `output_config.format`.
+The SDK sets the Anthropic version header. See the [Responses migration
+guide](https://developers.openai.com/api/docs/guides/migrate-to-responses),
+[Messages API versions](https://platform.claude.com/docs/en/api/versioning)
+and [Claude structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs).
+
+#### Compatible endpoints
+
+The same model may be available through several APIs. For a provider that accepts
+only basic Chat Completions fields, omit optional generation parameters explicitly.
 
 ```typescript
 const translator = new Tstlai({
   targetLang: 'nb',
   provider: {
     type: 'openai',
-    apiKey: process.env.OPENAI_API_KEY,
-    baseUrl: process.env.OPENAI_BASE_URL,
-    model: 'google/gemini-3.8-flash',
-    reasoningEffort: 'none', // Default; can be overridden for other models
+    baseUrl: 'https://gateway.example/v1',
+    apiKey: process.env.GATEWAY_API_KEY,
+    model: 'vendor/model-id',
+    temperature: null,
+    reasoningEffort: null,
+    structuredOutput: false,
   },
 });
 ```
 
-The model ID is forwarded unchanged. A gateway error such as
-`No provider found for model` means the gateway could not route that model;
-verify its registered model ID and provider mapping. Adding tools or generation
-parameters cannot repair a missing route. tstlai does not send `max_tokens`;
-a gateway log showing `max_tokens: 0` may reflect its default for an omitted field.
+Use a dedicated key for each endpoint. Keep provider settings on the server.
+For a legacy Messages gateway that expects `x-api-key`, set
+`headers: { Authorization: null, 'x-api-key': process.env.GATEWAY_API_KEY! }`
+alongside the corresponding `apiKey`. Set `'anthropic-version'` in that object
+if the gateway requires a particular version. A model routing error requires
+checking the gateway's registered model ID and selected API.
+
+The browser receives only translations. The server reads text deltas, skips
+reasoning and thinking blocks, and waits for `response.completed` or a successful
+`end_turn` followed by `message_stop` on the two newer protocols.
+See [Responses streaming](https://developers.openai.com/api/docs/guides/streaming-responses)
+and [Messages streaming](https://platform.claude.com/docs/en/build-with-claude/streaming).
 
 The provider rejects malformed responses, translation count mismatches and
 unsuccessful finish reasons instead of treating them as complete. Streaming
@@ -122,16 +175,9 @@ implement `get` and `set`, and may implement `getMany`, `setMany`, and `disconne
 translators share an externally managed cache, coordinate its shutdown or omit
 `disconnect` from the passed wrapper.
 
-**Configuration correction:** `{ type: 'custom' }`, `{ type: 'google' }`, and
-`{ type: 'anthropic' }` previously returned fabricated `[MOCK ...]` strings; they
-now fail immediately. Pass an actual provider implementation, or use
-`{ type: 'openai', baseUrl, model }` for an OpenAI-compatible gateway such as
-Zaguán AI. Similarly, `{ type: 'sql' }` now rejects instead of silently selecting
-memory storage; pass your SQL-backed cache implementation directly.
-
-The OpenAI-compatible provider uses the SDK's retry policy without an extra
-application-level retry for arbitrary `TypeError`s. Debug logs report whether an
-API key is configured without revealing any part of it.
+The `custom` and `google` type labels still require an implementation. Pass it
+directly or use a compatible gateway. For SQL storage, pass your cache instance
+directly. Built-in providers use the SDK retry policies.
 
 ### Failure handling
 
@@ -265,8 +311,11 @@ for eviction and timeout behavior.
 | Variable               | Description                                                                              |
 | ---------------------- | ---------------------------------------------------------------------------------------- |
 | `OPENAI_API_KEY`       | OpenAI API Key                                                                           |
-| `OPENAI_MODEL`         | Model ID (default: `gpt-5.2-mini`)                                                       |
+| `OPENAI_MODEL`         | Model ID (`gpt-5.4-mini` on OpenAI, `gpt-5.2-mini` on custom endpoints)                  |
 | `OPENAI_BASE_URL`      | API Base URL                                                                             |
+| `ANTHROPIC_API_KEY`    | Messages API key                                                                         |
+| `ANTHROPIC_MODEL`      | Messages model ID                                                                        |
+| `ANTHROPIC_BASE_URL`   | Messages API base URL                                                                    |
 | `REDIS_URL`            | Redis connection string                                                                  |
 | `TSTLAI_EXCLUDED_TEXT` | Comma-separated list of terms to exclude from translation (e.g. `BrandName,AnotherTerm`) |
 

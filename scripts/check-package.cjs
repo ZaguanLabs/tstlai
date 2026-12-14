@@ -97,7 +97,14 @@ try {
     path.join(directory, 'node_modules/tstlai/dist/cli/index.js'),
     '--help',
   ]);
-  assert(help.includes('USAGE:') && help.includes('gpt-5.2-mini'), 'CLI help failed');
+  assert(
+    help.includes('USAGE:') &&
+      help.includes('gpt-5.4-mini') &&
+      help.includes('gpt-5.2-mini') &&
+      help.includes('--api') &&
+      help.includes('messages'),
+    'CLI help failed',
+  );
 
   // Compile the shipped declarations without any React types in the consumer.
   fs.writeFileSync(
@@ -110,11 +117,21 @@ try {
     const provider: AIProvider = { translate: async texts => texts, getModelInfo: () => ({ name: 'test', capabilities: [] }) };
     const cache: TranslationCache = { get: async () => null, set: async () => {} };
     const translator = new Tstlai({ targetLang: 'nb', provider, cache });
+    const responses = new Tstlai({
+      targetLang: 'nb',
+      provider: { type: 'openai', api: 'responses', maxCompletionTokens: 4096 }
+    });
+    const messages = new Tstlai({
+      targetLang: 'nb',
+      provider: { type: 'anthropic', api: 'messages', model: 'test', structuredOutput: false }
+    });
+    createStreamingRouteHandler(responses);
+    createStreamingRouteHandler(messages);
     createNextRouteHandler(translator);
     createStreamingRouteHandler(translator);
     const page: PageTranslationOptions = { root: document.body, targetLang: 'nb', maxTexts: 30 };
     void translatePage(page);
-    const options: GenerateOptions = { inputFile: 'source.json', languages: ['nb'], dryRun: true };
+    const options: GenerateOptions = { inputFile: 'source.json', languages: ['nb'], dryRun: true, provider: { type: 'openai', api: 'responses' } };
     void generateTranslations(options);
     void translator.close();
   `,

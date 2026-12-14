@@ -28,15 +28,21 @@ OPTIONS:
                            Examples: es,fr,de or es_ES,fr_FR,de_DE
   -c, --context <text>     Translation context (e.g., "e-commerce website")
   -e, --exclude <terms>    Comma-separated terms to exclude from translation
+  --api <name>             chat-completions (default), responses, or messages
+  --model <id>             Override the configured model ID
+  --prompt-only            Omit JSON format, temperature and reasoning options
   --flat                   Output flat JSON (no nested structure)
   --dry-run                Show what would be translated without calling the API
   -v, --verbose            Enable verbose output
   -h, --help               Show this help message
 
 ENVIRONMENT VARIABLES:
-  OPENAI_API_KEY           OpenAI API key (required)
-  OPENAI_MODEL             Model to use (default: gpt-5.2-mini)
+  OPENAI_API_KEY           API key for Chat Completions or Responses
+  OPENAI_MODEL             Model ID (OpenAI: gpt-5.4-mini, custom endpoint: gpt-5.2-mini)
   OPENAI_BASE_URL          Custom API base URL
+  ANTHROPIC_API_KEY        API key for Messages
+  ANTHROPIC_MODEL          Messages model ID (required unless --model is set)
+  ANTHROPIC_BASE_URL       Custom Messages API base URL
 
 EXAMPLES:
   # Generate Spanish and French translations
@@ -61,6 +67,9 @@ async function main() {
       languages: { type: 'string', short: 'l' },
       context: { type: 'string', short: 'c' },
       exclude: { type: 'string', short: 'e' },
+      api: { type: 'string', default: 'chat-completions' },
+      model: { type: 'string' },
+      'prompt-only': { type: 'boolean', default: false },
       flat: { type: 'boolean', default: false },
       'dry-run': { type: 'boolean', default: false },
       verbose: { type: 'boolean', short: 'v', default: false },
@@ -93,15 +102,27 @@ async function main() {
     process.exit(1);
   }
 
-  // Check for API key
-  if (!process.env.OPENAI_API_KEY && !values['dry-run']) {
-    console.error('Error: OPENAI_API_KEY environment variable is required');
-    console.error('Set it with: export OPENAI_API_KEY=your-api-key');
+  const api = values.api;
+  if (api !== 'chat-completions' && api !== 'responses' && api !== 'messages') {
+    console.error('Error: --api must be chat-completions, responses, or messages');
+    process.exit(1);
+  }
+  const key = api === 'messages' ? 'ANTHROPIC_API_KEY' : 'OPENAI_API_KEY';
+  if (!process.env[key] && !values['dry-run']) {
+    console.error(`Error: ${key} environment variable is required`);
     process.exit(1);
   }
 
   const options: GenerateOptions = {
     inputFile: values.input,
+    provider: {
+      type: api === 'messages' ? 'anthropic' : 'openai',
+      api,
+      model: values.model,
+      ...(values['prompt-only']
+        ? { structuredOutput: false, temperature: null, reasoningEffort: null }
+        : {}),
+    },
     outputDir: values.output,
     languages: values.languages.split(',').map((l) => l.trim()),
     context: values.context,

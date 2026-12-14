@@ -9,6 +9,8 @@ const DEFAULT_LIMITS = {
   maxTotalChars: 100000,
 };
 
+const SSE_KEEP_ALIVE_MS = 5000;
+
 /** Options for route handler security */
 export interface RouteHandlerOptions {
   /** Maximum number of texts per request (default: 100) */
@@ -207,6 +209,14 @@ function streamResponse(
     },
     async pull(controller) {
       if (finished) return;
+      // Next.js can hold response headers until the first write. Keep idle
+      // connections open without inventing a translation or advancing the iterator.
+      const keepAlive = setInterval(() => {
+        if (!finished && (controller.desiredSize ?? 0) > 0) {
+          controller.enqueue(encoder.encode(': keep-alive\n\n'));
+        }
+      }, SSE_KEEP_ALIVE_MS);
+      keepAlive.unref?.();
       try {
         const result = await iterator.next();
         if (finished) return;
@@ -234,6 +244,8 @@ function streamResponse(
           encoder.encode(`data: ${JSON.stringify({ error: 'Translation failed' })}\n\n`),
         );
         controller.close();
+      } finally {
+        clearInterval(keepAlive);
       }
     },
     async cancel() {

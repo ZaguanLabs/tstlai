@@ -63,7 +63,7 @@ test.each([
 });
 
 /** Minimal RESP fixture exercises the installed ioredis client, including key prefixing. */
-async function redisFixture() {
+async function redisFixture({ waitForReady = true } = {}) {
   const commands = [];
   const store = new Map();
   const sockets = new Set();
@@ -117,7 +117,7 @@ async function redisFixture() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const cache = new RedisCache(`redis://127.0.0.1:${server.address().port}`, 60, 'test:', 100);
   caches.push(cache);
-  await new Promise((resolve) => cache.redis.once('ready', resolve));
+  if (waitForReady) await new Promise((resolve) => cache.redis.once('ready', resolve));
   return {
     cache,
     commands,
@@ -135,6 +135,21 @@ async function redisFixture() {
     },
   };
 }
+
+test('a fresh Redis cache can read existing values and write during its initial handshake', async () => {
+  const fixture = await redisFixture({ waitForReady: false });
+  try {
+    fixture.store.set('test:existing', 'Hei');
+    const [value] = await Promise.all([
+      fixture.cache.get('existing'),
+      fixture.cache.set('new', 'Verden'),
+    ]);
+    expect(value).toBe('Hei');
+    expect(fixture.store.get('test:new')).toBe('Verden');
+  } finally {
+    await fixture.close();
+  }
+});
 
 test('Redis uses one MGET and a SET pipeline with namespace, TTL and empty values preserved', async () => {
   const fixture = await redisFixture();

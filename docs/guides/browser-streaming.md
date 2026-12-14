@@ -17,11 +17,18 @@ it. The bundled sample provider returns five prepared translations at 700 ms
 intervals. It makes no external calls and skips caching so every replay shows
 the stream.
 
-For live translation, set `OPENAI_API_KEY` and `OPENAI_MODEL` on the server
-and start with `TSTLAI_DEMO_PROVIDER=openai npm run demo`. You can also set
-`OPENAI_BASE_URL` for an OpenAI-compatible provider. This mode sends the
-sample text to the provider and can incur charges. Replays use the regular
-in-memory cache. The example only accepts its own sample strings and locales.
+For live translation, choose one of the following commands after setting
+the matching [server environment variables](../api/configuration.md#environment-variables).
+
+```bash
+TSTLAI_DEMO_PROVIDER=openai npm run demo    # Chat Completions
+TSTLAI_DEMO_PROVIDER=responses npm run demo  # OpenAI Responses
+TSTLAI_DEMO_PROVIDER=messages npm run demo   # Anthropic Messages
+```
+
+Live mode sends the sample text to the configured provider and can incur charges.
+Replays use the regular in-memory cache. The example only accepts its own
+sample strings and locales.
 
 ## Connect a page
 
@@ -124,6 +131,12 @@ and a final `[DONE]` event. Cached results can arrive first. The client matches
 indices to the original nodes, including duplicates. The same endpoint returns
 JSON for the source locale and for providers without streaming support.
 
+While waiting for the first translation or the next one, the route sends a
+`: keep-alive` SSE comment every five seconds. This gives servers such as
+Next.js a first chunk to flush before a slow provider returns anything.
+Comments do not count as translations or signal completion. The bundled
+clients ignore them. Custom SSE readers should process only `data:` lines.
+
 An HTTP failure, error event, malformed result, or missing completion event
 rejects the promise. Already displayed text remains visible. Any untranslated
 nodes retain their source text. Use the promise to determine success, since the
@@ -134,3 +147,8 @@ provider supports streaming, and your application forwards the response body
 directly. The handler sets `X-Accel-Buffering: no` and `Cache-Control: no-cache,
 no-transform`. Check buffering and compression settings on any proxy in front
 of it as well.
+
+If a gateway logs a client cancellation at a consistent interval, compare the
+timestamp with HTTP 504 responses in the site's proxy logs. Allow time for the
+first comment and forward chunks as they arrive. Keep-alives can prevent an
+idle timeout, but a fixed total request deadline still applies.

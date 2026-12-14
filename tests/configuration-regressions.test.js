@@ -29,7 +29,7 @@ test('public provider and cache injection translate and reuse cached results', a
   expect(cache.disconnect).toHaveBeenCalledTimes(1);
 });
 
-test.each(['custom', 'anthropic', 'google', 'misspelled'])(
+test.each(['custom', 'google', 'misspelled'])(
   'unsupported provider %s fails instead of fabricating translations',
   (type) => {
     expect(() => new Tstlai({ targetLang: 'nb', provider: { type } })).toThrow(

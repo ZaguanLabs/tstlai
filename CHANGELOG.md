@@ -5,7 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-14
+
+### Added
+
+- OpenAI Responses and Anthropic Messages support batch and streaming translation, including the browser demo and CLI. Chat Completions remains the default. See [provider settings](docs/api/configuration.md#provider).
+- `headers`, `structuredOutput: false`, and `reasoningEffort: null` support gateways with different authentication or parameter requirements. The CLI accepts `--api`, `--model`, and `--prompt-only`.
+- `generateTranslations` accepts a provider configuration or a custom provider implementation.
+
+### Fixed
+
+- Direct OpenAI requests without a configured model now use `gpt-5.4-mini`. The previous `gpt-5.2-mini` ID is missing from the [OpenAI catalog](https://developers.openai.com/api/docs/models). Custom endpoints keep their previous fallback. Set `provider.model` or `OPENAI_MODEL` to pin a model.
+- Streaming routes send SSE comments every five seconds while waiting for translations. This helps reverse proxies keep slow requests open. Custom clients should ignore SSE comments.
+- Initial Redis reads and writes wait for the connection handshake up to the configured timeout, avoiding unnecessary translations on a warm cache after a restart.
 
 ## [1.4.0] - 2026-12-14
 

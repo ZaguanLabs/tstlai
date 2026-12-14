@@ -68,6 +68,21 @@ const result = await translator.process('<h1>Hello</h1>');
 console.log(result.html); // <h1>Hola</h1>
 ```
 
+## Choose a translation API
+
+Use the server-side `provider` setting to select an API. All three support batch
+and streaming translations. You can connect directly or use a compatible gateway.
+
+| API                        | Provider                               | Server environment                     |
+| -------------------------- | -------------------------------------- | -------------------------------------- |
+| Chat Completions (default) | `{ type: 'openai' }`                   | `OPENAI_API_KEY`, `OPENAI_MODEL`       |
+| Responses                  | `{ type: 'openai', api: 'responses' }` | `OPENAI_API_KEY`, `OPENAI_MODEL`       |
+| Messages                   | `{ type: 'anthropic' }`                | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` |
+
+For a different endpoint, set `baseUrl` and the provider's exact model ID.
+See [provider settings](docs/api/configuration.md#provider) for alternate
+authentication headers and models without native JSON output.
+
 ## See translations stream into a page
 
 From a checkout, run `npm ci` and `npm run demo`. Open the printed local URL
@@ -110,18 +125,25 @@ the server route, cancellation, progress, and live provider setup.
 
 ## Environment Variables
 
-| Variable          | Description      | Default                     |
-| :---------------- | :--------------- | :-------------------------- |
-| `OPENAI_API_KEY`  | OpenAI API Key   | —                           |
-| `OPENAI_MODEL`    | Model ID         | `gpt-5.2-mini`              |
-| `OPENAI_BASE_URL` | Custom endpoint  | `https://api.openai.com/v1` |
-| `REDIS_URL`       | Redis connection | `redis://localhost:6379`    |
+| Variable             | Description       | Default                                                      |
+| :------------------- | :---------------- | :----------------------------------------------------------- |
+| `OPENAI_API_KEY`     | OpenAI API Key    | —                                                            |
+| `OPENAI_MODEL`       | Model ID          | `gpt-5.4-mini` on OpenAI, `gpt-5.2-mini` on custom endpoints |
+| `OPENAI_BASE_URL`    | Custom endpoint   | `https://api.openai.com/v1`                                  |
+| `ANTHROPIC_API_KEY`  | Messages API key  | —                                                            |
+| `ANTHROPIC_MODEL`    | Messages model ID | Required for Messages                                        |
+| `ANTHROPIC_BASE_URL` | Messages endpoint | `https://api.anthropic.com`                                  |
+| `REDIS_URL`          | Redis connection  | `redis://localhost:6379`                                     |
 
 ## CLI
 
 ```bash
 # Generate Spanish and French from English source
 npx tstlai generate -i locales/en.json -o locales/ -l es,fr
+
+# Select another API using its server environment
+npx tstlai generate -i locales/en.json -l nb --api responses
+npx tstlai generate -i locales/en.json -l nb --api messages
 
 # With context for better quality
 npx tstlai generate -i en.json -l de,ja -c "E-commerce website"

@@ -50,8 +50,9 @@ const translator = new Tstlai({
 Cache lookups use one `MGET` per scheduled batch. Writes use pipelined `SET`
 commands with the configured TTL (`0` means no expiry). Redis errors and timeouts
 are logged and treated as cache misses or skipped writes, so translation remains
-available. Commands are not queued while Redis is disconnected; initial requests
-may translate while the connection is still opening. This uses ioredis's
+available. Initial reads and writes share a wait for Redis to become ready,
+bounded by `commandTimeout`. After the first connection attempt, commands
+fail promptly during disconnects and never queue for replay. This uses ioredis's
 [command timeout and offline queue controls](https://github.com/redis/ioredis).
 
 Custom caches implementing only `get` and `set` remain supported, with at most 16
@@ -70,16 +71,16 @@ Example for "Hello" (SHA-256 hash `185f...`):
 - **Spanish**: `tstlai:v2:config...:185f...:es_ES` -> "Hola"
 - **French**: `tstlai:v2:config...:185f...:fr_FR` -> "Bonjour"
 
-The configuration hash covers the source locale, model, gateway base URL,
-translation context, glossary, style, excluded terms, temperature, and reasoning
-effort. Per-string context hints also participate in the content hash used by
-`translateText()`. Surrounding whitespace is restored separately when rendering.
+The configuration hash covers the source locale, API, model, gateway base URL,
+header overrides, output format settings, translation context, glossary, style,
+excluded terms, temperature, and reasoning effort. Existing Chat Completions
+keys remain valid with their default settings. Per-string context hints also
+participate in the content hash used by `translateText()`. Surrounding
+whitespace is restored separately when rendering.
 
-**Migration:** Existing entries using the old key format are left untouched and
-are not reused. The first requests after upgrading will translate and populate
-the new namespace; old entries expire according to their existing TTL. Use
-`cacheTranslation()` and `getCachedTranslation()` rather than constructing keys
-manually, and keep a separate `keyPrefix` per application or tenant.
+Entries from before the `v2` namespace expire according to their existing TTL.
+Use `cacheTranslation()` and `getCachedTranslation()` for manual cache access
+and keep a separate `keyPrefix` per application or tenant.
 
 Streaming integrations display valid string elements progressively but commit
 new entries only after successfully consuming and validating the entire provider

@@ -305,6 +305,73 @@ test('completed chunks survive a different chunk failure in fallback mode', asyn
   expect([...result.translations.values()]).toEqual(['God']);
 });
 
+test('SSE keeps a slow stream open before and between translations with one provider call', async () => {
+  const t = translator();
+  const first = deferred();
+  const second = deferred();
+  t.provider.translateStream = jest.fn(async function* () {
+    await first.promise;
+    yield { index: 0, translation: 'Hei' };
+    await second.promise;
+    yield { index: 1, translation: 'Verden' };
+  });
+  jest.useFakeTimers();
+  try {
+    const response = await createNextStreamingRouteHandler(t)(
+      new Request('http://localhost', {
+        method: 'POST',
+        body: JSON.stringify({ texts: ['Hello', 'World'] }),
+      }),
+    );
+    const reader = response.body.getReader();
+    const read = async () => new TextDecoder().decode((await reader.read()).value);
+    const initial = read();
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(await initial).toMatch(/^:.*\n\n$/);
+    first.resolve();
+    expect(await read()).toContain('"translation":"Hei"');
+    const next = read();
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(await next).toMatch(/^:.*\n\n$/);
+    second.resolve();
+    expect(await read()).toContain('"translation":"Verden"');
+    expect(await read()).toBe('data: [DONE]\n\n');
+    expect((await reader.read()).done).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+    expect(t.provider.translateStream).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('a stalled SSE stream buffers at most one keep-alive and stops on cancellation', async () => {
+  const t = translator();
+  let upstream;
+  t.provider.translateStream = async function* (...args) {
+    upstream = args[6].signal;
+    await new Promise(() => {});
+  };
+  jest.useFakeTimers();
+  try {
+    const response = await createNextStreamingRouteHandler(t)(
+      new Request('http://localhost', {
+        method: 'POST',
+        body: JSON.stringify({ texts: ['Hello'] }),
+      }),
+    );
+    const reader = response.body.getReader();
+    await jest.advanceTimersByTimeAsync(20000);
+    expect(new TextDecoder().decode((await reader.read()).value)).toMatch(/^:.*\n\n$/);
+    const pending = reader.read();
+    await reader.cancel();
+    expect((await pending).done).toBe(true);
+    expect(upstream.aborted).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 test('SSE response cancellation aborts provider and next-intl shares streamed work', async () => {
   const t = translator();
   const gate = deferred();

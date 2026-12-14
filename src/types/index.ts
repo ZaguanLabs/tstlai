@@ -64,16 +64,22 @@ export interface TranslationBatchResult {
 
 export interface AIProviderConfig {
   type: 'openai' | 'anthropic' | 'google' | 'custom';
+  /** OpenAI defaults to Chat Completions. Anthropic uses Messages. */
+  api?: 'chat-completions' | 'responses' | 'messages';
   apiKey?: string;
   model?: string;
   baseUrl?: string;
+  /** Server-side SDK header overrides for compatible gateways. null removes a default header. */
+  headers?: Record<string, string | null>;
   timeout?: number; // ms
-  /** Sampling temperature; default 0.1. Set null to use the model's default. */
+  /** Set false to request JSON only in the prompt when the API lacks output format controls. */
+  structuredOutput?: boolean;
+  /** OpenAI sampling temperature. Chat Completions defaults to 0.1. Set null to omit. */
   temperature?: number | null;
-  /** Optional output budget, including reasoning tokens. Sent as max_completion_tokens. */
+  /** Positive output token budget. Messages defaults to 8192. */
   maxCompletionTokens?: number;
-  /** Reasoning effort; default 'none'. Supported values depend on the model and gateway. */
-  reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
+  /** Chat Completions defaults to 'none'. Other APIs use the model default when omitted. */
+  reasoningEffort?: 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | null;
 }
 
 export interface CacheConfig {

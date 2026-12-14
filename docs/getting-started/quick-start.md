@@ -5,7 +5,7 @@ This guide gets you from `npm install` to a fully translated Next.js app in unde
 ## Prerequisites
 
 - Next.js 14+ (App Router)
-- An OpenAI API key (or compatible endpoint)
+- An API key for OpenAI, Anthropic or a compatible gateway. This example uses Chat Completions. See [provider settings](../api/configuration.md#provider) to use Responses or Messages.
 
 ## Step 1: Install
 

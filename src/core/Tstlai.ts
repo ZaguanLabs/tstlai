@@ -11,6 +11,7 @@ import {
   TranslationStreamResult,
 } from '../types';
 import { OpenAIProvider } from '../providers/OpenAIProvider';
+import { AnthropicProvider } from '../providers/AnthropicProvider';
 import { HTMLProcessor, TextNodeRef } from './HTMLProcessor';
 import { InMemoryCache } from './Cache';
 import { RedisCache } from './RedisCache';
@@ -93,6 +94,9 @@ export class Tstlai {
     // Initialize Source Language (default: 'en')
     this.sourceLang = config.sourceLang || 'en';
     const providerConfig = 'type' in config.provider ? config.provider : undefined;
+    const messages = providerConfig?.type === 'anthropic';
+    const api = messages ? 'messages' : providerConfig?.api;
+    const chat = !api || api === 'chat-completions';
     // Version the translation identity so older context-insensitive entries are not reused.
     this.cacheNamespace =
       'v2:' +
@@ -102,7 +106,20 @@ export class Tstlai {
           JSON.stringify({
             source: normalizeLocaleCode(this.sourceLang),
             model: this.provider.getModelInfo().name,
-            baseUrl: providerConfig?.baseUrl || process.env.OPENAI_BASE_URL || '',
+            baseUrl:
+              providerConfig?.baseUrl ||
+              (messages ? process.env.ANTHROPIC_BASE_URL : process.env.OPENAI_BASE_URL) ||
+              '',
+            // Keep existing Chat Completions keys, including explicit selection.
+            ...(!chat ? { api } : {}),
+            ...(providerConfig?.structuredOutput === false ? { structuredOutput: false } : {}),
+            ...(providerConfig?.headers
+              ? {
+                  headers: Object.entries(providerConfig.headers).sort(([a], [b]) =>
+                    a.localeCompare(b),
+                  ),
+                }
+              : {}),
             context: config.translationContext || '',
             glossary: Object.entries(this.config.glossary || {}).sort(([a], [b]) =>
               a.localeCompare(b),
@@ -110,8 +127,11 @@ export class Tstlai {
             style: config.style || 'neutral',
             exclusions: [...this.excludedTerms].sort(),
             temperature:
-              providerConfig?.temperature === undefined ? 0.1 : providerConfig?.temperature,
-            reasoningEffort: providerConfig?.reasoningEffort || 'none',
+              providerConfig?.temperature === undefined && chat ? 0.1 : providerConfig?.temperature,
+            reasoningEffort:
+              providerConfig?.reasoningEffort === undefined && chat
+                ? 'none'
+                : providerConfig?.reasoningEffort,
           }),
         )
         .digest('hex');
@@ -220,9 +240,10 @@ export class Tstlai {
       }
       return provider;
     }
+    if (provider.type === 'anthropic') return new AnthropicProvider(provider);
     if (provider.type !== 'openai') {
       throw new Error(
-        `Unsupported provider type "${provider.type}". Use type "openai" for an OpenAI-compatible gateway, or pass an AIProvider instance.`,
+        `Unsupported provider type "${provider.type}". Use "openai", "anthropic", or pass an AIProvider instance.`,
       );
     }
     return new OpenAIProvider(

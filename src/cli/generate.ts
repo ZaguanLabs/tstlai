@@ -7,12 +7,14 @@ import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import { Tstlai } from '../core/Tstlai';
 import { normalizeLocaleCode, isLanguageSupported, getLanguageInfo } from '../languages';
-import type { TranslationStyle } from '../types';
+import type { TranslationConfig, TranslationStyle } from '../types';
 
 export interface GenerateOptions {
   inputFile: string;
   outputDir?: string;
   languages: string[];
+  /** Defaults to OpenAI Chat Completions, just like the CLI. */
+  provider?: TranslationConfig['provider'];
   context?: string;
   excludedTerms?: string[];
   glossary?: Record<string, string>;
@@ -286,7 +288,7 @@ export async function generateTranslations(options: GenerateOptions): Promise<Tr
   const translator = new Tstlai({
     targetLang: normalizedLanguages[0] || 'en',
     sourceLang: 'und',
-    provider: { type: 'openai' },
+    provider: options.provider ?? { type: 'openai' },
     translationContext: context,
     excludedTerms,
     glossary,

@@ -17,7 +17,7 @@ yarn add tstlai
 
 ## Peer Dependencies
 
-The core library has minimal dependencies (`node-html-parser`, `ioredis`, `openai`).
+The server package installs `node-html-parser`, `ioredis`, `openai` and `@anthropic-ai/sdk`.
 
 The [standalone browser client](../guides/browser-streaming.md) works without React.
 For the **Next.js Client Integration** (`tstlai/client`), install React and React DOM.

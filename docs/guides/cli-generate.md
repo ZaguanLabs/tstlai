@@ -40,6 +40,9 @@ OPTIONS:
   -l, --languages <list>   Target languages, comma-separated (required)
   -c, --context <text>     Translation context for better results
   -e, --exclude <terms>    Terms to keep untranslated
+  --api <name>             chat-completions (default), responses, or messages
+  --model <id>             Override the configured model ID
+  --prompt-only            Omit JSON format, temperature and reasoning options
   --flat                   Output flat JSON structure
   --dry-run                Preview without API calls
   -v, --verbose            Show detailed output
@@ -57,6 +60,21 @@ npx tstlai generate -i messages/en.json -l es
 # Multiple languages
 npx tstlai generate -i messages/en.json -l es,fr,de,ja,zh
 ```
+
+### Choose a provider API
+
+Set the matching environment variables below. Chat Completions remains the default.
+Use the exact model ID registered by your provider.
+
+```bash
+npx tstlai generate -i messages/en.json -l de --api responses
+npx tstlai generate -i messages/en.json -l nb --api messages
+npx tstlai generate -i messages/en.json -l es --model vendor/model-id --prompt-only
+```
+
+`--prompt-only` leaves JSON formatting to the prompt for endpoints with limited
+parameter support. The CLI still validates the translation array and fails on
+malformed output. Use `--dry-run` to preview without credentials or network calls.
 
 ### With Context (Recommended)
 
@@ -309,26 +327,19 @@ translate:
 
 ## Cost Estimation
 
-The CLI shows estimated token usage in dry-run mode. Actual costs depend on your OpenAI model:
-
-| Model         | Input (1M tokens) | Output (1M tokens) |
-| ------------- | ----------------- | ------------------ |
-| gpt-4o-mini   | $0.15             | $0.60              |
-| gpt-4o        | $2.50             | $10.00             |
-| gpt-3.5-turbo | $0.50             | $1.50              |
-
-**Example**: 100 strings (~2,500 tokens) × 5 languages = ~25,000 total tokens
-
-- gpt-4o-mini: ~$0.02
-- gpt-4o: ~$0.31
+Dry runs estimate token counts from the source text. Actual usage depends on
+the model's tokenizer, translation length, system prompt and reasoning settings.
 
 ## Environment Variables
 
-| Variable          | Description         | Default                     |
-| ----------------- | ------------------- | --------------------------- |
-| `OPENAI_API_KEY`  | Your OpenAI API key | Required                    |
-| `OPENAI_MODEL`    | Model to use        | `gpt-4o-mini`               |
-| `OPENAI_BASE_URL` | Custom API endpoint | `https://api.openai.com/v1` |
+| Variable             | Description                       | Default                                                      |
+| -------------------- | --------------------------------- | ------------------------------------------------------------ |
+| `OPENAI_API_KEY`     | Chat Completions or Responses key | Required for OpenAI APIs                                     |
+| `OPENAI_MODEL`       | OpenAI model ID                   | `gpt-5.4-mini` on OpenAI, `gpt-5.2-mini` on custom endpoints |
+| `OPENAI_BASE_URL`    | OpenAI-compatible endpoint        | `https://api.openai.com/v1`                                  |
+| `ANTHROPIC_API_KEY`  | Messages key                      | Required for Messages                                        |
+| `ANTHROPIC_MODEL`    | Messages model ID                 | Required unless `--model` is set                             |
+| `ANTHROPIC_BASE_URL` | Messages-compatible endpoint      | `https://api.anthropic.com`                                  |
 
 ## Tips
 
@@ -347,7 +358,7 @@ strings with identical context share work, while different context hints remain
 distinct. Progress counts original message entries even when work is deduplicated.
 The generation instance closes and releases its memory cache when it finishes.
 
-Programmatic `generateTranslations` calls accept an optional `signal` for
+Programmatic `generateTranslations` accepts the same [provider settings](../api/configuration.md#provider) as `Tstlai`, including custom providers, and an optional `signal` for
 cancellation. Cancellation rejects immediately and retains files already completed;
 it does not write a partially translated language file.
 

@@ -5,10 +5,15 @@ import { pipeline } from 'node:stream/promises';
 import { Tstlai, createStreamingRouteHandler } from 'tstlai/server';
 import { passage, sampleProvider } from './sample.mjs';
 
-const live = process.env.TSTLAI_DEMO_PROVIDER === 'openai';
+const mode = process.env.TSTLAI_DEMO_PROVIDER;
+const live = ['openai', 'responses', 'messages'].includes(mode);
 const translator = new Tstlai({
   targetLang: 'nb',
-  provider: live ? { type: 'openai' } : sampleProvider,
+  provider: !live
+    ? sampleProvider
+    : mode === 'messages'
+      ? { type: 'anthropic' }
+      : { type: 'openai', api: mode === 'responses' ? 'responses' : 'chat-completions' },
   // Replay the sample at its original pace. Real translations use the regular memory cache.
   cache: live ? { type: 'memory' } : { get: async () => null, set: async () => {} },
 });
@@ -20,7 +25,7 @@ const post = createStreamingRouteHandler(translator, {
 const source = passage.map(({ en }, i) => (i === 0 ? `<h2>${en}</h2>` : `<p>${en}</p>`)).join('');
 const html = (await readFile(new URL('index.html', import.meta.url), 'utf8'))
   .replaceAll('<!-- passage -->', source)
-  .replace('Local sample', live ? 'OpenAI provider' : 'Local sample');
+  .replace('Local sample', live ? `Live · ${mode}` : 'Local sample');
 const assets = new Map([
   ['/', ['text/html', html]],
   ['/page.js', ['text/javascript', await readFile(new URL('page.js', import.meta.url))]],
